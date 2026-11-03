@@ -29,8 +29,9 @@ export function RestartClock({ size = 11 }: { size?: number }) {
 }
 
 /**
- * "NU" over guidens nu-linje (v430): et lille roedt skilt med en kort
- * stilk ned mod linjen, saa man kan se at den roede streg er klokken nu.
+ * "NU" over guidens nu-linje (v430): et lille skilt i temaets lyseblaa
+ * accent med en kort stilk ned mod linjen, saa man kan se at stregen er
+ * klokken nu. Samme farve som live-stregen under udsendelsen.
  * `left` er nu-linjens x i forælderens koordinater.
  */
 export function NowMarker({ left }: { left: number | `${number}%` }) {
@@ -65,10 +66,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     height: 15,
     paddingHorizontal: 5,
     borderRadius: 8,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nowText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800', letterSpacing: 1 },
-  nowStem: { width: 2, height: 4, backgroundColor: colors.danger },
+  nowStem: { width: 2, height: 4, backgroundColor: colors.accent },
 });

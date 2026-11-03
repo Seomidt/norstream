@@ -652,5 +652,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   headerNowLayer: { position: 'absolute', left: CHANNEL_COL, right: 0, top: 0, bottom: 0 },
   cellTitle: { color: colors.text, fontSize: 12 },
   cellMuted: { color: colors.textMuted, fontSize: 11, fontStyle: 'italic' },
-  nowLine: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.danger },
+  // Nu-linjen i temaets lyseblaa accent, som live-stregen under udsendelsen (v430).
+  nowLine: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.accent },
 });

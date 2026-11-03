@@ -1594,7 +1594,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     top: 0,
     bottom: 0,
     width: StyleSheet.hairlineWidth * 2,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.accent,
     zIndex: 2,
   },
   row: { flexDirection: 'row', height: ROW_HEIGHT },
