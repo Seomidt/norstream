@@ -226,7 +226,7 @@ export function PlayerScreen({
    * hvor panelets arkiv sluttede, da det blev bedt om — ved start-forfra paa
    * en udsendelse der sendes, er det midt i den. Se archiveContinuation.
    */
-  const archiveRef = useRef<{ programme: Programme; playbackStop: Date; segmentStart: number; seekSeconds: number; durationSeconds: number; format: StreamFormat; dialect: TimeshiftDialect; panelOffsetMinutes: number } | null>(null);
+  const archiveRef = useRef<{ programme: Programme; playbackStop: Date; segmentStart: number; seekSeconds: number; durationSeconds: number; format: StreamFormat; dialect: TimeshiftDialect; panelOffsetMinutes: number; requestedAt?: number } | null>(null);
   /** Afspillerens position i det nuvaerende stykke, i sekunder. */
   const positionRef = useRef(0);
   const readArchiveProgress = useCallback(() => {
@@ -548,9 +548,10 @@ export function PlayerScreen({
       // Leverede panelet maerkbart mindre end bestilt, skal det kunne ses:
       // ligger kanten ved EPG-slut gemmer panelet arkiv pr. udsendelse;
       // vandrer den, halter panelets arkiv efter live (v424).
-      if (segment.durationSeconds - positionRef.current > 5) {
-        logEvent('arkiv', `panelet leverede ${positionRef.current.toFixed(3)} af ${segment.durationSeconds} s (kant ${clockOf(segment.segmentStart + positionRef.current * 1000)}, EPG-slut ${clockOf(airing.stop.getTime())})`);
-      }
+      // Arkivmaaling v430: altid, ogsaa naar alt kom. Svarer paa hvor laenge
+      // efter EPG-slut hele udsendelsen ligger i arkivet: et stykke der er
+      // bestilt kort efter slut og leveret helt, viser at det var der.
+      logEvent('arkiv', `panelet leverede ${positionRef.current.toFixed(3)} af ${segment.durationSeconds} s (kant ${clockOf(segment.segmentStart + positionRef.current * 1000)}, EPG-slut ${clockOf(airing.stop.getTime())}${segment.durationSeconds - positionRef.current > 5 ? ', for lidt' : ', helt'}; stykket bestilt ${afterEnd(airing.stop.getTime(), segment.requestedAt)})`);
       logEvent(
         'arkiv',
         `stroemmen sluttede ved ${positionRef.current.toFixed(3)} s (stykke fra ${clockOf(segment.segmentStart)}) → ${next.kind}${next.kind === 'continue' ? ` fra ${clockOf(next.from.getTime())} +${next.seekSeconds.toFixed(3)} s` : ''}`,
@@ -1259,12 +1260,12 @@ export function PlayerScreen({
         const offset = panelOffsetForDate(clock, requestFrom);
         logEvent(
           'arkiv',
-          `beder om ${dialect}-arkiv fra ${clockOf(window.from.getTime())}, ${window.minutes} min (udsendelse ${clockOf(programme.start.getTime())}–${clockOf(programme.stop.getTime())}, offset ${offset} min, spol ${window.seekSeconds.toFixed(3)} s)`,
+          `beder om ${dialect}-arkiv fra ${clockOf(window.from.getTime())}, ${window.minutes} min (udsendelse ${clockOf(programme.start.getTime())}–${clockOf(programme.stop.getTime())}, offset ${offset} min, spol ${window.seekSeconds.toFixed(3)} s; ${afterEnd(programme.stop.getTime())})`,
         );
         logEvent('arkiv', `paneltid v423: ${formatTimeshiftStart(requestFrom, offset)}, offset ${offset} min${clock.timeZone === undefined ? ', maalt fast ur' : `, zone ${clock.timeZone}`}`);
         logEvent('arkiv', `slutgraense v395: guide ${clockOf(programme.stop.getTime())}, arkiv til ${clockOf(bounds.stop.getTime())}`);
         const format = archiveFormat.current ?? formatForPlatform();
-        archiveRef.current = { programme, playbackStop: bounds.stop, segmentStart: window.from.getTime(), seekSeconds: window.seekSeconds, durationSeconds: window.minutes * 60, format, dialect, panelOffsetMinutes: offset };
+        archiveRef.current = { programme, playbackStop: bounds.stop, segmentStart: window.from.getTime(), seekSeconds: window.seekSeconds, durationSeconds: window.minutes * 60, format, dialect, panelOffsetMinutes: offset, requestedAt: Date.now() };
         positionRef.current = window.seekSeconds;
         // Samme beholder som live (.ts paa Android): arkivet som HLS gav groen
         // skaerm med lyd paa DR-kanalerne paa tv, mens live i .ts var fint.
@@ -1759,6 +1760,12 @@ function RestartBlocked({
       )}
     </View>
   );
+}
+
+/** "3.2 min efter EPG-slut" / "12.0 min foer EPG-slut", til arkivmaalingen (v430). */
+function afterEnd(stopMs: number, atMs: number = Date.now()): string {
+  const minutes = (atMs - stopMs) / 60_000;
+  return `${Math.abs(minutes).toFixed(1)} min ${minutes >= 0 ? 'efter' : 'foer'} EPG-slut`;
 }
 
 /** Lokal tid som "14:30" til bjaelken (clockOf i loggen har sekunder med). */

@@ -60,6 +60,7 @@ import {
 import type { GuideCell } from './layout.js';
 import { neighbourIndex } from './layout.js';
 import { TvPressable } from '../../ui/TvPressable.js';
+import { NowMarker, RestartClock } from '../../ui/GuideMarks.js';
 import { refocusLastPressed } from '../../ui/refocus.js';
 
 /**
@@ -1073,11 +1074,9 @@ export const GuideScreen = memo(function GuideScreen({
             {formatTime(mark)}
           </Text>
         ))}
+        {/* "NU" over nu-stregen (v430), i stedet for den lille prik. */}
         {liveRatio !== null && cellsWidth > 0 && (
-          <View
-            pointerEvents="none"
-            style={[styles.nowDot, { left: CHANNEL_COLUMN + liveRatio * cellsWidth - 4 }]}
-          />
+          <NowMarker left={CHANNEL_COLUMN + liveRatio * cellsWidth} />
         )}
       </View>
 
@@ -1427,14 +1426,17 @@ const GuideRow = memo(function GuideRow({
               {/* Uden maerket kan man ikke se hvilke afsluttede udsendelser
                   der kan startes igen. Cellerne ser ens ud, og forskellen —
                   om kanalen har arkiv — er usynlig indtil man har trykket. */}
-              <Text
-                style={[styles.cellText, cell.programme === null && styles.cellTextMuted, markedIndex === index && styles.cellTextFocused]}
-                numberOfLines={2}
-              >
-                {index === 0 && cell.clippedStart && cell.programme !== null ? '‹ ' : ''}
-                {action === 'restart' ? '▶ ' : ''}
-                {cell.programme?.title ?? (cell.weight >= 30 ? 'Ingen programdata' : '')}
-              </Text>
+              <View style={styles.cellLine}>
+                {/* Kan startes forfra: et lille ur foran titlen (v430). */}
+                {action === 'restart' && <RestartClock size={10} />}
+                <Text
+                  style={[styles.cellText, styles.cellTextFlex, cell.programme === null && styles.cellTextMuted, markedIndex === index && styles.cellTextFocused]}
+                  numberOfLines={2}
+                >
+                  {index === 0 && cell.clippedStart && cell.programme !== null ? '‹ ' : ''}
+                  {cell.programme?.title ?? (cell.weight >= 30 ? 'Ingen programdata' : '')}
+                </Text>
+              </View>
             </TvPressable>
           );
         })}
@@ -1595,14 +1597,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.danger,
     zIndex: 2,
   },
-  nowDot: {
-    position: 'absolute',
-    bottom: 0,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.danger,
-  },
   row: { flexDirection: 'row', height: ROW_HEIGHT },
   channelCell: {
     width: CHANNEL_COLUMN,
@@ -1634,5 +1628,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   cellRestartable: { borderLeftColor: colors.accent, borderLeftWidth: 2 },
   cellInactive: { opacity: 0.45 },
   cellText: { color: colors.text, fontSize: GUIDE_TEXT },
+  cellLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  cellTextFlex: { flexShrink: 1 },
   cellTextMuted: { color: colors.textMuted },
 });

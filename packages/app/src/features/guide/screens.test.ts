@@ -70,6 +70,7 @@ vi.mock('./NowNextBox.js', () => ({ NowNextBox: () => null }));
 import { ChannelDayScreen } from './ChannelDayScreen.js';
 import { GuideScreen } from './GuideScreen.js';
 import { TimelineGrid } from './TimelineGrid.js';
+import { RestartClock } from '../../ui/GuideMarks.js';
 import { ProgrammeSheet } from './ProgrammeSheet.js';
 import type { CellState } from './layout.js';
 import { TvPressable } from '../../ui/TvPressable.js';
@@ -447,14 +448,20 @@ describe('Start forfra kun naar udsendelsen er slut og helt i arkivet (v425)', (
       .find(n => textOf(n).includes(title))!;
     // Program 370: 17:00-17:30, helt i arkivet. Program 371: 17:30-18:00, lige
     // slut. Program 372: 18:00-18:30, sendes nu.
-    expect(textOf(row('Program 370'))).toContain('⏱ Start forfra');
+    // Uret (v430) er tegnet, ikke et tegn: se efter komponenten og teksten.
+    const clocks = (title: string) => row(title).findAllByType(RestartClock).length;
+    expect(textOf(row('Program 370'))).toContain('Start forfra');
+    expect(clocks('Program 370')).toBe(1);
     expect(textOf(row('Program 371'))).not.toContain('Start forfra');
+    expect(clocks('Program 371')).toBe(0);
     expect(textOf(row('Program 372'))).toContain('Sendes nu');
     expect(textOf(row('Program 372'))).not.toContain('Start forfra');
     // Klokken tikker til 18:02: nu er de sidste minutter af 371 i arkivet.
     await act(async () => { vi.advanceTimersByTime(120_000); });
-    expect(textOf(row('Program 371'))).toContain('⏱ Start forfra');
+    expect(textOf(row('Program 371'))).toContain('Start forfra');
+    expect(clocks('Program 371')).toBe(1);
     expect(textOf(row('Program 372'))).not.toContain('Start forfra');
+    expect(clocks('Program 372')).toBe(0);
   });
 
   it('et tryk paa en udsendelse der lige er slut aabner bladet med forklaringen og starter ikke arkivet', async () => {

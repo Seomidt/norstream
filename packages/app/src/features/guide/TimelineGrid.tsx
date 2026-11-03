@@ -9,6 +9,7 @@ import { ensureEpg, ensureFullEpg } from '../../sync/epgCache.js';
 import { syncPanelEpg } from '../../sync/panelEpg.js';
 import { ChannelLogo } from '../../ui/ChannelLogo.js';
 import { TvPressable } from '../../ui/TvPressable.js';
+import { NowMarker, RestartClock } from '../../ui/GuideMarks.js';
 import { theme } from '../../ui/theme.js';
 import { useStyles } from '../../ui/ThemeContext.js';
 import type { ThemeColors } from '../../ui/theme.js';
@@ -426,6 +427,12 @@ export function TimelineGrid({
             {clock(new Date(windowStartMs + i * HALF_HOUR_MS))}
           </Text>
         ))}
+        {/* "NU" over nu-linjen (v430): samme x som stregen i raekkerne. */}
+        {nowMs >= windowStartMs && nowMs < windowEndMs && (
+          <View pointerEvents="none" style={styles.headerNowLayer}>
+            <NowMarker left={`${((nowMs - windowStartMs) / (windowEndMs - windowStartMs)) * 100}%`} />
+          </View>
+        )}
       </View>
       {/* Fang fokus til siderne: pil venstre/hoejre skruer paa tiden (ovenfor) og
           maa ikke slippe ud i menuen. Op fra oeverste raekke naar gruppe-chipsene;
@@ -555,11 +562,14 @@ const ChannelRow = memo(function ChannelRow({
               <View style={[styles.cell, cell.state === 'past' && styles.cellPast]}>
               {cell.programme !== null && cell.weight >= 8 && (
                 <>
-                  <Text style={styles.cellTime} numberOfLines={1}>
-                    {cell.clippedStart ? '‹ ' : ''}
-                    {clock(cell.programme.start)}
-                    {guideAction(cell, channel, hasDialect, nowMs) === 'restart' ? ' ▶' : ''}
-                  </Text>
+                  <View style={styles.cellTimeRow}>
+                    <Text style={styles.cellTime} numberOfLines={1}>
+                      {cell.clippedStart ? '‹ ' : ''}
+                      {clock(cell.programme.start)}
+                    </Text>
+                    {/* Kan startes forfra: et lille ur ved klokkeslaettet (v430). */}
+                    {guideAction(cell, channel, hasDialect, nowMs) === 'restart' && <RestartClock size={10} />}
+                  </View>
                   <Text style={styles.cellTitle} numberOfLines={2}>
                     {cell.programme.title}
                   </Text>
@@ -637,7 +647,9 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   progFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, backgroundColor: colors.accent },
   // Det OK aabner naar man bladrer frem uden noget live i vinduet: enkel blaa streg.
   okUnderline: { position: 'absolute', left: 8, right: 8, bottom: 4, height: 3, borderRadius: 2, backgroundColor: colors.accent, opacity: 0.7 },
-  cellTime: { color: colors.textMuted, fontSize: 11, fontWeight: '700', marginBottom: 1 },
+  cellTimeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 1 },
+  cellTime: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
+  headerNowLayer: { position: 'absolute', left: CHANNEL_COL, right: 0, top: 0, bottom: 0 },
   cellTitle: { color: colors.text, fontSize: 12 },
   cellMuted: { color: colors.textMuted, fontSize: 11, fontStyle: 'italic' },
   nowLine: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.danger },

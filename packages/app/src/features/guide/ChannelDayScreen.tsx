@@ -18,6 +18,7 @@ import type { CellState } from './layout.js';
 import { nowAndNext } from './nowNext.js';
 import { archiveComplete } from '../player/archiveContinuation.js';
 import { TvPressable } from '../../ui/TvPressable.js';
+import { RestartClock } from '../../ui/GuideMarks.js';
 import { keepInMiddle, useTvListTail } from '../../ui/tvScroll.js';
 import { refocusLastPressed } from '../../ui/refocus.js';
 import { isTV } from '../../ui/tv.js';
@@ -417,11 +418,16 @@ export function ChannelDayScreen({ session, channel, hasDialect, active = true, 
                   <Text style={[styles.title, state === 'past' && !restartable && styles.titleMuted]} numberOfLines={2}>
                     {item.title}
                   </Text>
-                  <Text numberOfLines={1} style={styles.meta}>
-                    {clock(item.start)} – {clock(item.stop)}
-                    {state === 'live' ? ' · Sendes nu' : ''}
-                    {restartable ? ' · ⏱ Start forfra' : ''}
-                  </Text>
+                  <View style={styles.metaRow}>
+                    <Text numberOfLines={1} style={styles.meta}>
+                      {clock(item.start)} – {clock(item.stop)}
+                      {state === 'live' ? ' · Sendes nu' : ''}
+                      {restartable ? ' · ' : ''}
+                    </Text>
+                    {/* Kan startes forfra: samme lille ur som i guiden (v430). */}
+                    {restartable && <RestartClock size={11} />}
+                    {restartable && <Text numberOfLines={1} style={styles.meta}> Start forfra</Text>}
+                  </View>
                 </View>
                 <Text style={styles.chevron}>{state === 'future' ? '' : '▶'}</Text>
               </TvPressable>
@@ -531,6 +537,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   rowText: { flex: 1 },
   title: { color: colors.text, fontSize: 15, lineHeight: 18, fontWeight: '600' },
   titleMuted: { color: colors.textMuted, fontWeight: '400' },
-  meta: { color: colors.textMuted, fontSize: 12, lineHeight: 14, marginTop: 2 },
+  meta: { color: colors.textMuted, fontSize: 12, lineHeight: 14 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
   chevron: { color: colors.accent, fontSize: 16, marginLeft: theme.spacing.sm, width: 18 },
 });

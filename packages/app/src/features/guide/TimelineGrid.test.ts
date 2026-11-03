@@ -141,3 +141,19 @@ it('giver foerste raekke fokus naar kanalerne kommer efter gitteret, som ved ops
   await flushFrames();
   expect(tree!.root.findAllByType('TvPressable' as any).some(n => n.props.hasTVPreferredFocus === true)).toBe(false);
 });
+
+it('viser NU over nu-linjen og et ur paa udsendelser der kan startes forfra (v430)', async () => {
+  // Kanal 0 har en afsluttet udsendelse 08:30-08:50 og en der sendes 09:00-10:00; klokken er 09:15.
+  m.list.mockImplementation(async (_db: unknown, id: string) => id === 'panel:0'
+    ? [programme(id, 'Slut', '2026-10-26T08:30:00Z', '2026-10-26T08:50:00Z'), programme(id, 'Nu', '2026-10-26T09:00:00Z', '2026-10-26T10:00:00Z')]
+    : []);
+  m.full.mockResolvedValue(ok); m.short.mockResolvedValue(ok);
+  await mount(props({ offsetMinutes: -30 }));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(text()).toContain('NU');
+  const { RestartClock } = await import('../../ui/GuideMarks.js');
+  expect(tree!.root.findAllByType(RestartClock).length).toBeGreaterThan(0);
+  // Vinduet flyttet helt frem: ingen nu-linje, intet NU.
+  await update({ offsetMinutes: 240 });
+  expect(text()).not.toContain('NU');
+});
