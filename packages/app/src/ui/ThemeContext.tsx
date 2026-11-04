@@ -1,7 +1,8 @@
 import { createContext, useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { darkColors, lightColors } from './theme.js';
+import { colorsFor, darkColors } from './theme.js';
 import type { ThemeColors, ThemeScheme } from './theme.js';
+import { useThemePalette } from './themeMode.js';
 
 export interface ThemeValue {
   scheme: ThemeScheme;
@@ -14,9 +15,11 @@ const DARK: ThemeValue = { scheme: 'dark', colors: darkColors };
 const ThemeContext = createContext<ThemeValue>(DARK);
 
 export function ThemeProvider({ scheme, children }: { scheme: ThemeScheme; children: ReactNode }) {
+  // Farvetemaet fra Indstillinger (v431); lyst/moerkt kommer stadig udefra.
+  const palette = useThemePalette();
   const value = useMemo<ThemeValue>(
-    () => (scheme === 'light' ? { scheme, colors: lightColors } : DARK),
-    [scheme],
+    () => ({ scheme, colors: colorsFor(scheme, palette) }),
+    [scheme, palette],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

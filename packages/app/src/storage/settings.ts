@@ -547,6 +547,17 @@ export async function setThemePlace(db: SqlDatabase, key: string): Promise<void>
   await setSetting(db, KEY_THEME_PLACE, key);
 }
 
+/** Farvetemaet (v431): et navn fra PALETTES i ui/theme.ts; ukendt eller tomt giver standarden. */
+const KEY_THEME_PALETTE = 'theme_palette';
+
+export async function getThemePalette(db: SqlDatabase): Promise<string | null> {
+  return getSetting(db, KEY_THEME_PALETTE);
+}
+
+export async function setThemePalette(db: SqlDatabase, name: string): Promise<void> {
+  await setSetting(db, KEY_THEME_PALETTE, name);
+}
+
 const KEY_VIDEO_SURFACE = 'video_surface';
 
 /**

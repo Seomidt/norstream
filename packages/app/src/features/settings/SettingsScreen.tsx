@@ -50,7 +50,11 @@ import {
   getTimeshiftDialect,
   getPanelOffsetMinutes,
   setHomeEnabled,
+  getThemePalette,
+  setThemePalette,
 } from '../../storage/settings.js';
+import { PALETTES, paletteByName } from '../../ui/theme.js';
+import type { ThemePaletteName } from '../../ui/theme.js';
 import type { GuideInfoMode, HomeProvider, StreamFormatSetting, SubtitlePreference, VideoSurface } from '../../storage/settings.js';
 import { tmdbFetch } from '../../sync/tmdb.js';
 import { weatherFetchedAt } from '../../sync/weather.js';
@@ -200,7 +204,7 @@ export function SettingsScreen({
   homeEnabled = true,
   onHomeEnabledChange,
 }: Props) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const styles = useStyles(makeStyles);
   const [hidden, setHidden] = useState<string[]>([]);
   // Bekraeftelsen ligger i skaermen, ikke i en Alert: react-native-web
@@ -267,6 +271,7 @@ export function SettingsScreen({
     { channels: null, weather: null, news: null },
   );
   const [themeMode, setThemeModeState] = useState<ThemeMode>(themePreference().mode);
+  const [themePalette, setThemePaletteState] = useState<ThemePaletteName>(themePreference().palette);
   const [themePlace, setThemePlaceState] = useState(themePreference().placeKey);
 
   const load = useCallback(async (): Promise<void> => {
@@ -298,6 +303,7 @@ export function SettingsScreen({
     setOsPass(os.password ?? '');
     setVod(counts);
     setThemeModeState(await getThemeMode(session.db));
+    setThemePaletteState(paletteByName(await getThemePalette(session.db)).name);
     const surface = await getVideoSurface(session.db);
     setVideoSurfaceState(surface);
     applyVideoSurfaceSetting(surface);
@@ -440,6 +446,12 @@ export function SettingsScreen({
     setThemeModeState(mode);
     setThemePreference({ mode });
     void setThemeMode(session.db, mode);
+  }
+
+  function choosePalette(name: ThemePaletteName): void {
+    setThemePaletteState(name);
+    setThemePreference({ palette: name });
+    void setThemePalette(session.db, name);
   }
 
   function choosePlace(key: string): void {
@@ -1123,6 +1135,31 @@ export function SettingsScreen({
             />
           </TvPressable>
 
+          <Text style={styles.subLabel}>Farvetema</Text>
+          <Text style={styles.hint}>Hvert farvetema har en mørk og en lys udgave.</Text>
+          <View style={styles.choices}>
+            {PALETTES.map((palette) => {
+              const swatch = scheme === 'light' ? palette.light : palette.dark;
+              return (
+                <TvPressable
+                  key={palette.name}
+                  style={[styles.choice, styles.paletteChoice, themePalette === palette.name && styles.choiceSelected]}
+                  onPress={() => choosePalette(palette.name)}
+                >
+                  {/* Et lille udsnit af temaet: bund, flade og accent. Farverne er
+                      valgets egne, ikke det aktive temas. */}
+                  <View style={[styles.paletteSwatch, { backgroundColor: swatch.background, borderColor: swatch.border }]}>
+                    <View style={[styles.paletteSurface, { backgroundColor: swatch.surface }]} />
+                    <View style={[styles.paletteAccent, { backgroundColor: swatch.accent }]} />
+                  </View>
+                  <View>
+                    <Text style={[styles.choiceText, themePalette === palette.name && styles.choiceTextSelected]}>{palette.label}</Text>
+                    <Text style={styles.paletteHint}>{palette.hint}</Text>
+                  </View>
+                </TvPressable>
+              );
+            })}
+          </View>
           <Text style={styles.subLabel}>Tema</Text>
           <Text style={styles.hint}>Følg solen: lyst om dagen, mørkt om aftenen.</Text>
           <View style={styles.choices}>
@@ -1298,6 +1335,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   choiceSelected: { backgroundColor: colors.accent },
   choiceText: { color: colors.textMuted, fontSize: 15, fontWeight: '600' },
   choiceTextSelected: { color: colors.text },
+  // Farvetema-valget (v431): et lille udsnit af temaet foran navnet.
+  paletteChoice: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  paletteSwatch: { width: 44, height: 30, borderRadius: 8, borderWidth: 1, padding: 4, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
+  paletteSurface: { flex: 1, height: 12, borderRadius: 3 },
+  paletteAccent: { width: 8, height: 20, borderRadius: 3 },
+  paletteHint: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: theme.spacing.md, paddingBottom: theme.spacing.xl },
   // En tydelig overskrift med en streg over: saa staar sektionerne ikke bare

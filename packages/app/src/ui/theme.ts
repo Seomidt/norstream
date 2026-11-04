@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 /**
- * To temaer: moerkt og lyst. Appen foelger solen (ui/themeMode.ts): lyst
+ * Hvert farvetema (PALETTES nederst) har to udgaver: moerkt og lyst. Appen foelger solen (ui/themeMode.ts): lyst
  * om dagen, moerkt naar det er moerkt udenfor, saa en lys flade ikke
  * traetter oejnene i en moerk stue. Man kan ogsaa laase den fast under
  * Indstillinger.
@@ -73,8 +73,65 @@ export const lightColors: ThemeColors = {
   cardOverlay: 'rgba(255, 255, 255, 0.94)',
 };
 
-export function colorsFor(scheme: ThemeScheme): ThemeColors {
-  return scheme === 'light' ? lightColors : darkColors;
+/**
+ * Elektrisk (v431): naesten sort bund, klarere elektrisk blaa accent og
+ * fladere flader. Brugeren valgte det efter mockups af et nyt design. Det
+ * lyse tema er det samme rolige lyse som Klassisk, med samme blaa.
+ */
+export const elektriskDark: ThemeColors = {
+  background: '#050608',
+  surface: '#101218',
+  surfaceRaised: '#1b1f29',
+  text: '#f7f8fb',
+  textMuted: tv ? '#a7aebd' : '#9aa1b2',
+  accent: '#4f9dff',
+  danger: '#ff5c5c',
+  border: tv ? '#2a2f3b' : '#22262f',
+  logoBackdrop: '#101218',
+  focusRing: '#ffffff',
+  focusTint: 'rgba(79, 157, 255, 0.3)',
+  cardOverlay: 'rgba(5, 6, 8, 0.94)',
+};
+
+export const elektriskLight: ThemeColors = {
+  ...lightColors,
+  background: tv ? '#eceef3' : '#f3f5f9',
+  surfaceRaised: tv ? '#dfe3ea' : '#e7ebf2',
+  text: '#11141b',
+  textMuted: tv ? '#4f5664' : '#586174',
+  focusRing: '#11141b',
+};
+
+/**
+ * Farvetemaerne man kan vaelge i Indstillinger (v431). Hvert tema har en
+ * moerk og en lys udgave, saa "foelg solen" stadig skifter. Et nyt tema er
+ * én post her: navn, tekst og to farvesaet; resten af appen laeser det
+ * gennem useTheme()/useStyles().
+ */
+export type ThemePaletteName = 'elektrisk' | 'klassisk';
+
+export interface ThemePalette {
+  name: ThemePaletteName;
+  label: string;
+  hint: string;
+  dark: ThemeColors;
+  light: ThemeColors;
+}
+
+export const PALETTES: readonly ThemePalette[] = [
+  { name: 'elektrisk', label: 'Elektrisk', hint: 'Næsten sort med elektrisk blå', dark: elektriskDark, light: elektriskLight },
+  { name: 'klassisk', label: 'Klassisk', hint: 'Det oprindelige natblå', dark: darkColors, light: lightColors },
+];
+
+export const DEFAULT_PALETTE: ThemePaletteName = 'elektrisk';
+
+export function paletteByName(name: string | null | undefined): ThemePalette {
+  return PALETTES.find(palette => palette.name === name) ?? PALETTES.find(palette => palette.name === DEFAULT_PALETTE)!;
+}
+
+export function colorsFor(scheme: ThemeScheme, palette: ThemePaletteName = DEFAULT_PALETTE): ThemeColors {
+  const chosen = paletteByName(palette);
+  return scheme === 'light' ? chosen.light : chosen.dark;
 }
 
 /**

@@ -24,7 +24,8 @@ import { theme } from './src/ui/theme.js';
 import type { ThemeColors } from './src/ui/theme.js';
 import { ThemeProvider, useStyles, useTheme } from './src/ui/ThemeContext.js';
 import { setThemePreference, useResolvedScheme } from './src/ui/themeMode.js';
-import { getHomeEnabled, getThemeMode, getThemePlace } from './src/storage/settings.js';
+import { getHomeEnabled, getThemeMode, getThemePalette, getThemePlace } from './src/storage/settings.js';
+import { paletteByName } from './src/ui/theme.js';
 import { CanvasContext, TV_SAFE_MARGIN, TV_SCALE, isTV } from './src/ui/tv.js';
 import { startTvKeyTracking } from './src/ui/tvKeys.js';
 import { TvPressable } from './src/ui/TvPressable.js';
@@ -127,8 +128,8 @@ function AppInner() {
       const created = await createSession();
       if (cancelled) return;
       // Temaet (foelg solen, moerkt, lyst) og stedet solen regnes for.
-      const [mode, placeKey, home] = await Promise.all([getThemeMode(created.db), getThemePlace(created.db), getHomeEnabled(created.db)]);
-      setThemePreference({ mode, ...(placeKey === null ? {} : { placeKey }) });
+      const [mode, placeKey, home, palette] = await Promise.all([getThemeMode(created.db), getThemePlace(created.db), getHomeEnabled(created.db), getThemePalette(created.db)]);
+      setThemePreference({ mode, palette: paletteByName(palette).name, ...(placeKey === null ? {} : { placeKey }) });
       setHomeEnabledState(home);
       if (!home) setPlace(current => current.tab === 'home' ? { ...current, tab: 'guide' } : current);
       logEvent('opstart', `startfane: ${home ? 'Hjem' : 'Guide (Hjem slaaet fra)'}`);

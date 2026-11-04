@@ -8,6 +8,8 @@ import {
   getMiniPreviewEnabled,
   getHomeEnabled,
   setHomeEnabled,
+  getThemePalette,
+  setThemePalette,
   getPanelOffsetMinutes,
   getSetting,
   getTimeshiftDialect,
@@ -149,5 +151,13 @@ describe('Vis Hjem (v428)', () => {
     await expect(getHomeEnabled(db)).resolves.toBe(false);
     await setHomeEnabled(db, true);
     await expect(getHomeEnabled(db)).resolves.toBe(true);
+  });
+});
+
+describe('farvetema (v431)', () => {
+  it('er tomt indtil det vaelges, og husker valget', async () => {
+    await expect(getThemePalette(db)).resolves.toBeNull();
+    await setThemePalette(db, 'klassisk');
+    await expect(getThemePalette(db)).resolves.toBe('klassisk');
   });
 });

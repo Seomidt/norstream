@@ -97,6 +97,7 @@ const SETTING_KEYS = [
   'favorite_group',
   'theme_mode',
   'theme_place',
+  'theme_palette',
   'sport_teams',
   'sport_auto_remind',
 ];
