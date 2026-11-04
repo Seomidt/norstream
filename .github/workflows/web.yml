@@ -1,0 +1,26 @@
+name: NorStream Web
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/norstream-web-iphone]
+    paths: [packages/web/**, packages/core/**, package-lock.json, .github/workflows/web.yml]
+  pull_request:
+    paths: [packages/web/**, packages/core/**, package-lock.json, .github/workflows/web.yml]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --workspace @norstream/web --ignore-scripts --no-audit --no-fund
+      - run: npm test --workspace @norstream/core
+      - run: npm test --workspace @norstream/web
+      - run: npm run typecheck --workspace @norstream/web
+      - run: npm run build --workspace @norstream/web
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
