@@ -108,7 +108,59 @@ export const elektriskLight: ThemeColors = {
  * én post her: navn, tekst og to farvesaet; resten af appen laeser det
  * gennem useTheme()/useStyles().
  */
-export type ThemePaletteName = 'elektrisk' | 'klassisk';
+export type ThemePaletteName = 'elektrisk' | 'klassisk' | 'nordlys' | 'solnedgang' | 'violet' | 'grafit' | 'hav';
+
+/**
+ * Et moerkt tema ud fra faa farver (v432). Appen skriver lys tekst oven paa
+ * accenten (knapper, valgte chips, bannere), saa accenten er en dybere
+ * udgave end paa designlaerredet: hvid tekst paa den har mindst samme
+ * kontrast som paa Elektrisk.
+ */
+function darkTheme(colors: {
+  background: string; surface: string; surfaceRaised: string; text: string; textMuted: string;
+  accent: string; border: string; tint: string; overlay: string;
+}): ThemeColors {
+  return {
+    background: colors.background,
+    surface: colors.surface,
+    surfaceRaised: colors.surfaceRaised,
+    text: colors.text,
+    textMuted: colors.textMuted,
+    accent: colors.accent,
+    danger: '#ff5c5c',
+    border: colors.border,
+    logoBackdrop: colors.surface,
+    focusRing: '#ffffff',
+    focusTint: colors.tint,
+    cardOverlay: colors.overlay,
+  };
+}
+
+/** Det lyse tema til et farvetema: Elektrisks lyse flader med temaets accent. */
+function lightTheme(accent: string, tint: string): ThemeColors {
+  return { ...elektriskLight, accent, focusTint: tint };
+}
+
+const nordlysDark = darkTheme({
+  background: '#03100f', surface: '#0b1d1c', surfaceRaised: '#16302e', text: '#f2fbf8', textMuted: '#93ada6',
+  accent: '#0e9475', border: '#1d3633', tint: 'rgba(14, 148, 117, 0.32)', overlay: 'rgba(3, 16, 15, 0.94)',
+});
+const solnedgangDark = darkTheme({
+  background: '#0e0a09', surface: '#1b1412', surfaceRaised: '#2d221e', text: '#fbf5f2', textMuted: '#ab9890',
+  accent: '#e0603a', border: '#33261f', tint: 'rgba(224, 96, 58, 0.3)', overlay: 'rgba(14, 10, 9, 0.94)',
+});
+const violetDark = darkTheme({
+  background: '#07060d', surface: '#13101f', surfaceRaised: '#221d39', text: '#f6f4fd', textMuted: '#9e97b8',
+  accent: '#7c5cff', border: '#29233f', tint: 'rgba(124, 92, 255, 0.32)', overlay: 'rgba(7, 6, 13, 0.94)',
+});
+const grafitDark = darkTheme({
+  background: '#0d0d0e', surface: '#18181a', surfaceRaised: '#29292c', text: '#f5f5f6', textMuted: '#a0a0a7',
+  accent: '#6e7480', border: '#303034', tint: 'rgba(240, 240, 242, 0.18)', overlay: 'rgba(13, 13, 14, 0.94)',
+});
+const havDark = darkTheme({
+  background: '#020a17', surface: '#0a182c', surfaceRaised: '#152a45', text: '#f2f8ff', textMuted: '#8fa6c2',
+  accent: '#0a8fc7', border: '#1a3150', tint: 'rgba(10, 143, 199, 0.32)', overlay: 'rgba(2, 10, 23, 0.94)',
+});
 
 export interface ThemePalette {
   name: ThemePaletteName;
@@ -121,6 +173,11 @@ export interface ThemePalette {
 export const PALETTES: readonly ThemePalette[] = [
   { name: 'elektrisk', label: 'Elektrisk', hint: 'Næsten sort med elektrisk blå', dark: elektriskDark, light: elektriskLight },
   { name: 'klassisk', label: 'Klassisk', hint: 'Det oprindelige natblå', dark: darkColors, light: lightColors },
+  { name: 'nordlys', label: 'Nordlys', hint: 'Sortgrøn med mintgrøn', dark: nordlysDark, light: lightTheme('#0e8a6d', 'rgba(14, 138, 109, 0.16)') },
+  { name: 'solnedgang', label: 'Solnedgang', hint: 'Varm mørk brun med koral', dark: solnedgangDark, light: lightTheme('#c9502c', 'rgba(201, 80, 44, 0.16)') },
+  { name: 'violet', label: 'Violet', hint: 'Blåsort med violet', dark: violetDark, light: lightTheme('#6a4fe0', 'rgba(106, 79, 224, 0.16)') },
+  { name: 'grafit', label: 'Grafit', hint: 'Neutral grå uden farve', dark: grafitDark, light: lightTheme('#4a4f59', 'rgba(74, 79, 89, 0.16)') },
+  { name: 'hav', label: 'Hav', hint: 'Dyb havblå med cyan', dark: havDark, light: lightTheme('#0a7fb2', 'rgba(10, 127, 178, 0.16)') },
 ];
 
 export const DEFAULT_PALETTE: ThemePaletteName = 'elektrisk';

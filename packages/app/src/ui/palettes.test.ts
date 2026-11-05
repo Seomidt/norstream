@@ -14,7 +14,26 @@ describe('farvetemaer v431', () => {
     expect(colorsFor('dark')).toBe(elektriskDark);
     expect(colorsFor('dark', 'klassisk')).toBe(darkColors);
     expect(colorsFor('light', 'klassisk')).toBe(lightColors);
-    expect(PALETTES.map(p => p.name)).toEqual(['elektrisk', 'klassisk']);
+    expect(PALETTES.map(p => p.name)).toEqual(['elektrisk', 'klassisk', 'nordlys', 'solnedgang', 'violet', 'grafit', 'hav']);
+  });
+
+  it('har en laesbar accent i alle temaer: lys tekst paa accenten mindst lige saa tydelig som paa Elektrisk (v432)', () => {
+    const channel = (value: number): number => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const luminance = (hex: string): number => {
+      const n = parseInt(hex.slice(1), 16);
+      return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+    };
+    const contrast = (a: string, b: string): number => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const floor = contrast(elektriskDark.text, elektriskDark.accent);
+    for (const palette of PALETTES) {
+      expect(contrast(palette.dark.text, palette.dark.accent), palette.name).toBeGreaterThanOrEqual(floor - 0.01);
+      // Accenten skal ogsaa kunne ses som streg paa temaets egen bund.
+      expect(contrast(palette.dark.accent, palette.dark.background), palette.name).toBeGreaterThanOrEqual(3);
+      expect(contrast('#ffffff', palette.light.accent), palette.name).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it('giver standarden for et ukendt navn, ogsaa fra en aeldre sikkerhedskopi', () => {
