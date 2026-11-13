@@ -299,8 +299,12 @@ class HomeActivity : Activity() {
   }
   private fun openNorstream(uri: String) {
     // Eksplicit komponent: andre apps maa ikke opsnappe vores filmtitler.
+    // CLEAR_TOP lukkede HomeActivity, naar MainActivity allerede laa nedenunder.
+    // Det efterlod Google Home som tilbage-destination, hvis NorStream Home
+    // endnu ikke var valgt som Androids standardlauncher. Behold HomeActivity
+    // i stakken, saa TV-afspilleren kan aabnes og returnere korrekt.
     safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setClassName(packageName, "$packageName.MainActivity")
-      .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+      .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
   }
   private fun safeStart(intent: Intent) {
     try { startActivity(intent) } catch (_: Exception) { Toast.makeText(this, "Kunne ikke åbne. Prøv igen fra boksens appmenu.", Toast.LENGTH_LONG).show() }
