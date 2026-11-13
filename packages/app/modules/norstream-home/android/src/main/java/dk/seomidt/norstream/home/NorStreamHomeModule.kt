@@ -23,12 +23,15 @@ class NorStreamHomeModule : Module() {
       check(temp.renameTo(target))
       context.sendBroadcast(Intent("dk.seomidt.norstream.HOME_CHANGED").setPackage(context.packageName))
     }
+    // Uden argumenter er kroppen () -> Any?; en tom return@AsyncFunction giver Unit og
+    // stopper Kotlin-oversaettelsen, derfor ingen tidlig udgang her.
     AsyncFunction("open") {
-      val context = appContext.reactContext ?: return@AsyncFunction
-      val mode = context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-      if (mode.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
+      val context = appContext.reactContext
+      val mode = context?.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager?
+      if (context != null && mode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
         context.startActivity(Intent(context, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       }
+      null
     }
   }
 }
