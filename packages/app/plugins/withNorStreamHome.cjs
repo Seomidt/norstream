@@ -5,9 +5,13 @@ module.exports = config => withAndroidManifest(config, config => {
   const m = config.modResults.manifest;
   const app = m.application[0];
   const name = 'dk.seomidt.norstream.home.HomeActivity';
+  // Modulets eget manifest har enabled=false; uden tools:replace stopper manifest-sammenfletningen.
+  m.$ = m.$ || {};
+  m.$['xmlns:tools'] = m.$['xmlns:tools'] || 'http://schemas.android.com/tools';
+  const attrs = { 'android:name': name, 'android:enabled': 'true', 'tools:replace': 'android:enabled' };
   const activity = app.activity.find(item => item.$['android:name'] === name);
-  if (activity) activity.$['android:enabled'] = 'true';
-  else app.activity.push({ $: { 'android:name': name, 'android:enabled': 'true' } });
+  if (activity) Object.assign(activity.$, attrs);
+  else app.activity.push({ $: attrs });
   m.queries = m.queries || [{}];
   const queries = m.queries[0];
   queries.intent = queries.intent || [];
