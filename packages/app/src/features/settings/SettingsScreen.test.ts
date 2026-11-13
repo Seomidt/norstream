@@ -5,6 +5,8 @@ import type { AppSession } from '../../session.js';
 import { migrate } from '../../storage/schema.js';
 import { createTestDatabase } from '../../storage/testDb.js';
 
+vi.mock('../../../modules/norstream-home/index.js', () => ({ norStreamHomeNative: null }));
+
 const f = vi.hoisted(() => ({ tv: false }));
 vi.mock('react-native', () => ({
   Platform: { isTV: false, OS: 'android' },

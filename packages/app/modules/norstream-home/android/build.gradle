@@ -1,0 +1,9 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'dk.seomidt.norstream'
+version = '1.0.0'
+android { namespace 'dk.seomidt.norstream.home' }
+
+dependencies { implementation 'com.facebook.react:react-android' }

@@ -1,3 +1,4 @@
+import { openNorStreamHome } from '../launcher/runtime.js';
 import { loadUniformAudio, saveUniformAudio, useUniformAudio, UNIFORM_AUDIO_SUPPORTED } from '../player/uniformAudio.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
@@ -1114,6 +1115,12 @@ export function SettingsScreen({
       <GroupHeader id="look" title="Udseende og start" hint="Lyst, mørkt eller følg solen, og om appen starter i Hjem eller Guide" open={openGroup === 'look'} onToggle={toggleGroup} />
       {openGroup === 'look' && (
         <View style={styles.groupBody}>
+          {isTV && <TvPressable style={styles.row} onPress={() => void openNorStreamHome(session.db)}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>Åbn NorStream Home</Text>
+              <Text style={styles.rowHint}>Din nye startskærm med apps og film. Vælg “Brug som startskærm” derinde. Følger med NorStreams normale opdateringer.</Text>
+            </View>
+          </TvPressable>}
           <Text style={styles.subLabel}>Start</Text>
           {/* Hele raekken kan trykkes: paa tv kan fjernbetjeningen ikke lande paa en Switch. */}
           <TvPressable style={styles.row} onPress={() => void toggleHome(!homeEnabled)}>

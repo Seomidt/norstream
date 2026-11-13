@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "dk.seomidt.norstream",
-      "versionCode": 432,
+      "versionCode": 433,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ]
@@ -58,7 +58,8 @@
         {
           "cameraPermission": "NorStream bruger kameraet til at scanne QR-koden fra tv'et, når du sender en sikkerhedskopi."
         }
-      ]
+      ],
+      "./plugins/withNorStreamHome.cjs"
     ],
     "extra": {
       "eas": {

@@ -1,3 +1,7 @@
+import { HomeSetupPrompt } from './src/features/launcher/HomeSetupPrompt.js';
+import { AppState } from 'react-native';
+import { homeSection } from './src/features/launcher/catalogue.js';
+import { allowHomeRefresh, refreshHome } from './src/features/launcher/runtime.js';
 import { logEvent } from './src/diagnostics/log.js';
 import { logPreviousExits } from './src/diagnostics/processExit.js';
 import { processDiagnosticsNative } from './modules/process-diagnostics/index.js';
@@ -162,6 +166,13 @@ function AppInner() {
     if (!sessionReady) return undefined;
     const open = (url: string | null): void => {
       if (url === null) return;
+      const section = homeSection(url);
+      if (section !== null) {
+        setPlace({ tab: section === 'settings' || section === 'update' ? 'settings' : section === 'home' ? 'home' : 'vod',
+          browse: null, vod: section === 'movies' || section === 'series' ? { name: 'countries', kind: section === 'movies' ? 'movie' : 'series' } : null });
+        setRoute({ name: 'home' });
+        return;
+      }
       const target = parseWatchNextUri(url);
       if (target === null) return;
       setRoute({ name: 'vodDetail', itemKey: target.itemKey, autoPlay: { episodeKey: target.episodeKey } });
@@ -170,6 +181,19 @@ function AppInner() {
     const subscription = Linking.addEventListener('url', ({ url }) => open(url));
     return () => subscription.remove();
   }, [sessionReady]);
+
+  useEffect(() => {
+    allowHomeRefresh(route.name === 'home');
+    if (!isTV || session === null || route.name !== 'home') return;
+    const refresh = (): void => { void refreshHome(session.db); };
+    // Vent til forsiden er tegnet. Ingen klassifikationskald under video.
+    const timer = setTimeout(refresh, 2500);
+    const interval = setInterval(refresh, 5 * 60_000);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background' || state === 'active') refresh();
+    });
+    return () => { allowHomeRefresh(false); clearTimeout(timer); clearInterval(interval); sub.remove(); };
+  }, [session, route.name]);
 
   async function afterOnboarding(): Promise<void> {
     try {
@@ -412,6 +436,7 @@ function AppInner() {
         </View>
         </ThemeProvider>
       )}
+      {isTV && session !== null && route.name === 'home' && <HomeSetupPrompt db={session.db} />}
       {/* Paamindelser om udsendelser: oven paa alt, ogsaa afspilleren. */}
       {session !== null && route.name !== 'loading' && route.name !== 'onboarding' && (
         <ReminderBanner db={session.db} onOpen={(channel) => setRoute({ name: 'player', channel })} />
