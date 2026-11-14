@@ -38,6 +38,11 @@ class HomeActivity : Activity() {
   private val bitmaps = object : android.util.LruCache<String, Bitmap>(16 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
   }
+  private var heroArt: ImageView? = null
+  private var appReceiverRegistered = false
+  private val appReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) { if (page == "apps") render() }
+  }
   private var clock: TextView? = null
   private var updateButton: TextView? = null
   private var lastUpdateCheck = 0L
@@ -68,12 +73,23 @@ class HomeActivity : Activity() {
       else @Suppress("DEPRECATION") registerReceiver(receiver, filter)
       receiverRegistered = true
     }
+    if (!appReceiverRegistered) {
+      val filter = IntentFilter().apply {
+        addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
+        addAction(Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
+      }
+      if (Build.VERSION.SDK_INT >= 33) registerReceiver(appReceiver, filter, Context.RECEIVER_EXPORTED)
+      else @Suppress("DEPRECATION") registerReceiver(appReceiver, filter)
+      appReceiverRegistered = true
+    }
+    if (page == "apps") render()
     readSnapshot()
     handler.removeCallbacks(tick)
     handler.post(tick)
   }
   override fun onPause() {
     handler.removeCallbacks(tick)
+    if (appReceiverRegistered) { unregisterReceiver(appReceiver); appReceiverRegistered = false }
     if (receiverRegistered) { unregisterReceiver(receiver); receiverRegistered = false }
     super.onPause()
   }
@@ -94,14 +110,15 @@ class HomeActivity : Activity() {
   override fun onBackPressed() {
     if (page != "home") { page = "home"; render(); return }
     if (scroll.scrollY > 0) { scroll.smoothScrollTo(0, 0); body.findFocus()?.clearFocus(); (body.getChildAt(0) as? LinearLayout)?.getChildAt(1)?.requestFocus(); return }
-    if (isDefaultHome()) { (body.getChildAt(0) as? LinearLayout)?.getChildAt(1)?.requestFocus() } else super.onBackPressed()
+    if (isDefaultHome() || (getSharedPreferences("norstream-home-settings", MODE_PRIVATE).getBoolean("override_google_home", false) && HomeRedirectService.isEnabled(this))) { (body.getChildAt(0) as? LinearLayout)?.getChildAt(1)?.requestFocus() } else super.onBackPressed()
   }
 
-  private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+  private val layoutScale: Float get() = (resources.configuration.screenWidthDp / 960f).coerceIn(0.65f, 2.5f)
+  private fun dp(value: Int) = (value * layoutScale * resources.displayMetrics.density).toInt()
   private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
   private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
   private fun label(text: String, size: Float = 16f, color: Int = Color.WHITE) = TextView(this).apply {
-    this.text = text; textSize = size; setTextColor(color); includeFontPadding = false
+    this.text = text; textSize = size * layoutScale; setTextColor(color); includeFontPadding = false
   }
   private fun shape(fill: Int, stroke: Int = Color.TRANSPARENT, radius: Float = 14f) = GradientDrawable().apply {
     setColor(fill); cornerRadius = dp(radius.toInt()).toFloat(); setStroke(dp(2), stroke)
@@ -110,18 +127,19 @@ class HomeActivity : Activity() {
     view.isFocusable = true; view.isFocusableInTouchMode = false
     view.background = shape(fill)
     view.setOnFocusChangeListener { v, yes ->
+      if (v is FrameLayout) v.foreground = shape(Color.TRANSPARENT, if (yes) blue else Color.TRANSPARENT)
       v.background = shape(if (yes) Color.rgb(30, 59, 79) else fill, if (yes) Color.WHITE else Color.TRANSPARENT)
       v.animate().scaleX(if (yes) 1.025f else 1f).scaleY(if (yes) 1.025f else 1f).setDuration(90).start()
       if (yes) v.elevation = dp(4).toFloat() else v.elevation = 0f
     }
   }
   private fun button(text: String, action: () -> Unit): TextView = label(text, 15f).apply {
-    gravity = Gravity.CENTER; setPadding(dp(18), dp(12), dp(18), dp(12))
+    gravity = Gravity.CENTER; setPadding(dp(14), dp(8), dp(14), dp(8))
     focus(this); setOnClickListener { action() }
     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dp(8), 0) }
   }
-  private fun heading(text: String) { body.addView(label(text, 19f).apply {
-    typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(18), 0, dp(10))
+  private fun heading(text: String) { body.addView(label(text, 16f).apply {
+    typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(10), 0, dp(7))
   }) }
 
   private fun readSnapshot() {
@@ -145,14 +163,25 @@ class HomeActivity : Activity() {
   }
   private fun render() {
     updateButton = null
-    scroll = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true; clipToPadding = false }
-    body = column().apply { setPadding(dp(28), dp(16), dp(28), dp(28)); clipChildren = false; clipToPadding = false }
+    val root = FrameLayout(this).apply { setBackgroundColor(bg) }
+    heroArt = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    root.addView(heroArt, FrameLayout.LayoutParams(-1, dp(260)))
+    root.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+      intArrayOf(bg, Color.argb(170, 7, 16, 29), Color.TRANSPARENT)) }, FrameLayout.LayoutParams(-1, dp(260)))
+    root.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+      intArrayOf(Color.argb(60, 7, 16, 29), Color.TRANSPARENT, bg)) }, FrameLayout.LayoutParams(-1, dp(280)))
+    scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
+    body = column().apply { setPadding(dp(28), dp(10), dp(28), dp(20)); clipChildren = false; clipToPadding = false }
     scroll.addView(body)
-    setContentView(scroll)
+    root.addView(scroll)
+    setContentView(root)
     val nav = row()
-    nav.addView(label("N  NorStream Home", 21f, blue).apply { typeface = Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(0, dp(44), 1f))
+    nav.addView(label("∿ NorStream Home", 21f).apply { typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(0, dp(35), 1f))
     for ((title, target) in listOf("Hjem" to "home", "Film" to "movies", "Serier" to "series", "Apps" to "apps")) {
-      nav.addView(button(title) { page = target; render() }.apply { tag = "nav" })
+      nav.addView(button(title) { page = target; render() }.apply {
+        tag = "nav"
+        if (page == target) background = shape(Color.rgb(68, 86, 113), radius = 24f)
+      })
     }
     nav.addView(button("⚙") { setup() }.apply { contentDescription = "Indstillinger for startskærm"; tag = "nav" })
     clock = label("", 17f, muted).apply { gravity = Gravity.CENTER; minWidth = dp(60) }
@@ -167,14 +196,13 @@ class HomeActivity : Activity() {
       appGrid()
     } else {
       hero()
-      heading("Dine apps")
       appsRow()
       val continuing = entries("continuing")
       if (continuing.isNotEmpty()) { heading("Se videre"); shelf(continuing, false) }
       val newest = entries("newest")
       heading(if (page == "series") "Nye serier i din pakke" else if (page == "movies") "Nye film i din pakke" else "Nyt i din pakke")
       if (newest.isEmpty()) {
-        body.addView(label("Åbn NorStream for at hente og bekræfte filmforslag fra din pakke.\nKun titler med bekræftet klassifikation vises her.", 15f, muted))
+        body.addView(label("Åbn NorStream for at opdatere film og serier fra din pakke.", 15f, muted))
         body.addView(button("Opdater filmforslag i NorStream") { openNorstream("norstream://home/home") })
       } else shelf(newest, true)
     }
@@ -190,27 +218,22 @@ class HomeActivity : Activity() {
   }
   private fun hero() {
     val item = entries("newest").firstOrNull()
-    val frame = FrameLayout(this).apply { background = shape(panel); clipToOutline = true }
-    val heroHeight = dp(205)
-    if (item != null) {
-      val art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-      frame.addView(art, FrameLayout.LayoutParams(-1, -1))
-      loadImage(item.optString("backdrop"), art)
-    }
-    frame.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-      intArrayOf(bg, Color.argb(245, 7, 16, 29), Color.argb(15, 7, 16, 29))) }, FrameLayout.LayoutParams(-1, -1))
-    val content = column().apply { setPadding(dp(25), dp(20), dp(25), dp(15)) }
-    content.addView(label("ANBEFALET FRA NORSTREAM", 12f, blue))
-    content.addView(label(item?.optString("title") ?: "Dit TV. Din startskærm.", 31f).apply {
+    if (item != null) heroArt?.let { loadImage(item.optString("backdrop"), it) }
+    val content = column().apply { setPadding(dp(12), dp(22), dp(12), dp(8)) }
+    content.addView(label("ANBEFALET FRA NORSTREAM", 12f, Color.rgb(173, 218, 237)).apply { letterSpacing = 0.18f })
+    content.addView(label(item?.optString("title") ?: "Dit TV. Din startskærm.", 38f).apply {
       typeface = Typeface.DEFAULT_BOLD; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
       setPadding(0, dp(7), 0, dp(6))
+    }, LinearLayout.LayoutParams(dp(660), -2))
+    content.addView(label(item?.optString("description")?.takeIf { it.isNotBlank() } ?: "Dine apps og underholdning samlet ét sted.", 15f).apply {
+      maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+    }, LinearLayout.LayoutParams(dp(540), dp(25)))
+    content.addView(button("Åbn i NorStream") { openNorstream(item?.optString("uri") ?: "norstream://home/home") }.apply {
+      setTextColor(bg)
+      focus(this, Color.rgb(240, 244, 248))
+      setOnFocusChangeListener { v, yes -> v.background = shape(Color.WHITE, if (yes) blue else Color.TRANSPARENT, 24f); v.scaleX = if (yes) 1.03f else 1f; v.scaleY = v.scaleX }
     })
-    content.addView(label(item?.optString("description")?.takeIf { it.isNotBlank() } ?: "Dine apps og underholdning samlet ét sted.", 14f, muted).apply {
-      maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-    }, LinearLayout.LayoutParams(dp(420), dp(43)))
-    content.addView(button("Åbn i NorStream  ›") { openNorstream(item?.optString("uri") ?: "norstream://home/home") })
-    frame.addView(content, FrameLayout.LayoutParams(-1, -1))
-    body.addView(frame, LinearLayout.LayoutParams(-1, heroHeight).apply { topMargin = dp(14) })
+    body.addView(content, LinearLayout.LayoutParams(-1, dp(165)))
   }
   private fun horizontal(): LinearLayout {
     val list = row().apply { clipChildren = false; clipToPadding = false; setPadding(dp(3), dp(4), dp(3), dp(4)) }
@@ -219,23 +242,33 @@ class HomeActivity : Activity() {
     })
     return list
   }
-  private fun shelf(titles: List<JSONObject>, portrait: Boolean) {
+  private fun shelf(titles: List<JSONObject>, newest: Boolean) {
     val list = horizontal()
     for (item in titles) {
-      val tile = column().apply { setPadding(dp(5), dp(5), dp(5), dp(7)) }
-      val width = if (portrait) 112 else 190
+      val tile = FrameLayout(this).apply { clipToOutline = true }
+      val width = if (newest) 170 else 217
+      val height = if (newest) 76 else 87
       val art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-      tile.addView(art, LinearLayout.LayoutParams(-1, dp(if (portrait) 145 else 90)))
-      loadImage(if (portrait) item.optString("poster") else item.optString("backdrop").takeIf { validImage(it) } ?: item.optString("poster"), art)
-      tile.addView(label(item.optString("title"), 13f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(3), dp(6), 0, 0) })
-      if (!portrait) tile.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+      tile.addView(art, FrameLayout.LayoutParams(-1, -1))
+      loadImage(item.optString("backdrop").takeIf { validImage(it) } ?: item.optString("poster"), art)
+      tile.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(Color.argb(20, 0, 0, 0), Color.argb(200, 7, 16, 29))) }, FrameLayout.LayoutParams(-1, -1))
+      tile.addView(label(item.optString("title"), if (newest) 14f else 16f).apply {
+        typeface = Typeface.DEFAULT_BOLD; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+      }, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(12), dp(10), dp(12), dp(12)) })
+      val remaining = item.optDouble("remainingSeconds", 0.0)
+      if (!newest && remaining > 0) tile.addView(label("${kotlin.math.ceil(remaining / 60).toInt()} min tilbage", 10f).apply {
+        gravity = Gravity.RIGHT
+      }, FrameLayout.LayoutParams(-1, dp(16), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(17)) })
+      if (!newest) tile.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 1000; progress = (1000 * item.optDouble("progress", 0.0)).toInt().coerceIn(0, 1000)
         progressTintList = android.content.res.ColorStateList.valueOf(blue)
-      }, LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(6) })
-      focus(tile)
-      tile.contentDescription = item.optString("title") + if (portrait) " · Åbn i NorStream" else " · Fortsæt i NorStream"
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.argb(100, 220, 230, 240))
+      }, FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM).apply { setMargins(dp(10), 0, dp(10), dp(9)) })
+      focus(tile, Color.TRANSPARENT)
+      tile.contentDescription = item.optString("title") + if (newest) " · Åbn i NorStream" else " · Fortsæt i NorStream"
       tile.setOnClickListener { openNorstream(item.optString("uri")) }
-      list.addView(tile, LinearLayout.LayoutParams(dp(width), -2).apply { rightMargin = dp(12) })
+      list.addView(tile, LinearLayout.LayoutParams(dp(width), dp(height)).apply { rightMargin = dp(10) })
     }
   }
   private fun installed(): List<ResolveInfo> {
@@ -245,11 +278,19 @@ class HomeActivity : Activity() {
         .thenBy { it.loadLabel(packageManager).toString().lowercase() })
   }
   private fun appTile(info: ResolveInfo): View {
-    val tile = column().apply { gravity = Gravity.CENTER; setPadding(dp(8), dp(6), dp(8), dp(5)) }
-    val icon = ImageView(this).apply { setImageDrawable(info.loadIcon(packageManager)); scaleType = ImageView.ScaleType.FIT_CENTER }
-    tile.addView(icon, LinearLayout.LayoutParams(dp(38), dp(38)))
+    val tile = FrameLayout(this).apply { clipToOutline = true }
+    // Tv-appens banner er lavet til brede felter; ikonet er kun reserve.
+    val banner = try { info.activityInfo.loadBanner(packageManager) ?: packageManager.getApplicationBanner(info.activityInfo.packageName) } catch (_: Exception) { null }
     val name = info.loadLabel(packageManager).toString()
-    tile.addView(label(name, 12f).apply { maxLines = 1; gravity = Gravity.CENTER; ellipsize = android.text.TextUtils.TruncateAt.END })
+    val art = ImageView(this).apply {
+      setImageDrawable(banner ?: info.loadIcon(packageManager))
+      scaleType = if (banner == null) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+      if (banner == null) setPadding(dp(8), dp(5), dp(8), dp(19))
+    }
+    tile.addView(art, FrameLayout.LayoutParams(-1, -1))
+    if (banner == null) tile.addView(label(name, 11f).apply {
+      maxLines = 1; gravity = Gravity.CENTER; ellipsize = android.text.TextUtils.TruncateAt.END
+    }, FrameLayout.LayoutParams(-1, dp(18), Gravity.BOTTOM))
     tile.contentDescription = "Åbn $name"
     focus(tile)
     tile.setOnClickListener {
@@ -259,28 +300,53 @@ class HomeActivity : Activity() {
     }
     return tile
   }
+  private fun storeTile(): View = button("＋ Hent apps") { openStore() }.apply {
+    contentDescription = "Hent nye apps i Google Play Butik"
+  }
+  private fun openStore() {
+    val store = packageManager.getLeanbackLaunchIntentForPackage("com.android.vending")
+      ?: packageManager.getLaunchIntentForPackage("com.android.vending")
+    if (store != null) { safeStart(store); return }
+    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=apps&c=apps")).setPackage("com.android.vending")) }
+    catch (_: Exception) { Toast.makeText(this, "Google Play Butik er ikke tilgængelig på denne enhed.", Toast.LENGTH_LONG).show() }
+  }
   private fun appsRow() {
     val list = horizontal()
-    for (info in installed().take(8)) list.addView(appTile(info), LinearLayout.LayoutParams(dp(102), dp(66)).apply { rightMargin = dp(10) })
-    list.addView(button("Alle apps  ›") { page = "apps"; render() })
+    for (info in installed().take(5)) list.addView(appTile(info), LinearLayout.LayoutParams(dp(120), dp(57)).apply { rightMargin = dp(9) })
+    list.addView(button("▦ Alle apps") { page = "apps"; render() }, LinearLayout.LayoutParams(dp(120), dp(57)).apply { rightMargin = dp(9) })
+    list.addView(storeTile(), LinearLayout.LayoutParams(dp(120), dp(57)))
   }
   private fun appGrid() {
+    body.addView(storeTile())
     for (group in installed().chunked(6)) {
       val line = row().apply { setPadding(0, dp(8), 0, dp(8)) }
-      for (info in group) line.addView(appTile(info), LinearLayout.LayoutParams(0, dp(88), 1f).apply { rightMargin = dp(10) })
+      for (info in group) line.addView(appTile(info), LinearLayout.LayoutParams(dp(140), dp(79)).apply { rightMargin = dp(10) })
       body.addView(line)
     }
     body.addView(button("Boksens indstillinger") { safeStart(Intent(Settings.ACTION_SETTINGS)) })
   }
   private fun isDefaultHome(): Boolean = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.name == HomeActivity::class.java.name
   private fun setup() {
-    val choices = arrayOf(if (isDefaultHome()) "NorStream Home er din startskærm ✓" else "Brug som startskærm", "Åbn NorStream-indstillinger", "Vælg en anden startskærm", "Boksens indstillinger")
-    AlertDialog.Builder(this).setTitle("NorStream Home").setMessage(null as String?)
+    val prefs = getSharedPreferences("norstream-home-settings", MODE_PRIVATE)
+    val enabled = prefs.getBoolean("override_google_home", false)
+    val running = HomeRedirectService.isEnabled(this)
+    val choices = arrayOf(if (isDefaultHome()) "NorStream Home er valgt som standard ✓" else "Brug som startskærm",
+      if (enabled && running) "Hjem-knap: ekstra hjælp slået til ✓" else "Ret Hjem-knappen på Google TV",
+      "Slå ekstra hjælp til Hjem-knappen fra", "Hent nye apps", "Åbn NorStream-indstillinger", "Vælg en anden startskærm", "Boksens indstillinger")
+    AlertDialog.Builder(this).setTitle("NorStream Home")
       .setItems(choices) { _, which -> when (which) {
         0 -> chooseHome()
-        1 -> openNorstream("norstream://home/settings")
-        2 -> safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
-        3 -> safeStart(Intent(Settings.ACTION_SETTINGS))
+        1 -> AlertDialog.Builder(this).setTitle("Brug NorStream med Hjem-knappen")
+          .setMessage("Hvis Hjem åbner Google, kan NorStream åbne din startskærm igen automatisk. Slå NorStream Home – Hjem-knap til på den næste side. Tjenesten reagerer kun på Googles startskærm og læser ikke skærmtekst, adgangskoder eller indhold i andre apps. Du kan slå den fra her igen.")
+          .setPositiveButton("Åbn og slå til") { _, _ ->
+            prefs.edit().putBoolean("override_google_home", true).apply()
+            safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+          }.setNegativeButton("Annuller", null).show()
+        2 -> { prefs.edit().putBoolean("override_google_home", false).apply(); Toast.makeText(this, "Ekstra hjælp er slået fra", Toast.LENGTH_LONG).show() }
+        3 -> openStore()
+        4 -> openNorstream("norstream://home/settings")
+        5 -> { prefs.edit().putBoolean("override_google_home", false).apply(); safeStart(Intent(Settings.ACTION_HOME_SETTINGS)) }
+        6 -> safeStart(Intent(Settings.ACTION_SETTINGS))
       } }.setNegativeButton("Luk", null).show()
     getPreferences(0).edit().putBoolean("setup_seen", true).apply()
   }

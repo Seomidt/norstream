@@ -16,7 +16,7 @@ export function homeImage(path: unknown, wide = false): string | null {
 export interface HomeTitle {
   key: string; title: string; kind: 'movie' | 'series'; poster: string;
   backdrop: string | null; description: string; year: number | null;
-  uri: string; progress: number; added: number; updated: number;
+  uri: string; progress: number; remainingSeconds?: number; added: number; updated: number;
 }
 interface Candidate {
   key: string; name: string; kind: 'movie' | 'series'; category: string | null;
@@ -103,6 +103,7 @@ export async function buildHomeSnapshot(db: SqlDatabase, fetcher: TmdbFetch = tm
       poster: meta.poster, backdrop: meta.backdrop, description: meta.description, year: meta.year,
       uri: `norstream://vod/${encodeURIComponent(row.key)}${row.episode_key === null ? '' : `?episode=${encodeURIComponent(row.episode_key)}`}`,
       progress: row.position_s !== null && row.duration_s !== null && row.duration_s > 0 ? row.position_s / row.duration_s : 0,
+      remainingSeconds: row.position_s !== null && row.duration_s !== null ? Math.max(0, row.duration_s - row.position_s) : 0,
       added: row.added_ms ?? 0, updated: row.updated_ms ?? 0 });
   }
   // Klassifikationer for slettede titler maa ikke vokse for altid.

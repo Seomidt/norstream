@@ -56,6 +56,7 @@ it('beholder afsnittets identitet og position paa seriegenveje', async () => {
   const result = await buildHomeSnapshot(db, fetcher({...safe,title:undefined,name:'Nordlys'}), now);
   expect(result.continuing[0]?.uri).toBe('norstream://vod/m?episode=ep');
   expect(result.continuing[0]?.progress).toBe(0.1);
+  expect(result.continuing[0]?.remainingSeconds).toBe(1620);
 });
 it('netfejl og afbrudt klassifikation giver ingen ubekraeftede plakater', async () => {
   expect((await buildHomeSnapshot(db, async () => { throw Error('offline'); }, now)).newest).toEqual([]);

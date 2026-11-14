@@ -1,0 +1,9 @@
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/norstream_home_service_description"
+  android:accessibilityEventTypes="typeWindowStateChanged"
+  android:packageNames="com.google.android.apps.tv.launcherx,com.google.android.tvlauncher"
+  android:accessibilityFeedbackType="feedbackGeneric"
+  android:notificationTimeout="100"
+  android:canRetrieveWindowContent="false"
+  android:canPerformGestures="false"
+  android:settingsActivity="dk.seomidt.norstream.home.HomeActivity" />
