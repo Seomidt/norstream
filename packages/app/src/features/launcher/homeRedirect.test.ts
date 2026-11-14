@@ -13,3 +13,13 @@ it('native Hjem-policy omdirigerer kun Googles startaktivitet efter tilvalg paa 
     expect(execFileSync('java', ['-cp', out, 'HomeRedirectPolicyTest'], { encoding: 'utf8' })).toContain('OK');
   } finally { rmSync(out, { recursive: true, force: true }); }
 }, 20000);
+
+it('lokal Hjem-reparation kraever korrekt ADB-godkendelse og bekraeftet tilladelse', () => {
+  const out = mkdtempSync(resolve(tmpdir(), 'norstream-home-repair-'));
+  try {
+    execFileSync('java', ['com.sun.tools.javac.Main', '-d', out,
+      'modules/norstream-home/android/src/main/java/dk/seomidt/norstream/home/HomePermissionRepair.java',
+      '../../scripts/native-home/HomePermissionRepairTest.java']);
+    expect(execFileSync('java', ['-cp', out, 'dk.seomidt.norstream.home.HomePermissionRepairTest'], { encoding: 'utf8' })).toContain('OK');
+  } finally { rmSync(out, { recursive: true, force: true }); }
+}, 30000);

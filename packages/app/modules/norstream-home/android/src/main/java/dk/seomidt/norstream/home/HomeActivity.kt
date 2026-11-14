@@ -28,6 +28,10 @@ class HomeActivity : Activity() {
   private lateinit var scroll: ScrollView
   private lateinit var body: LinearLayout
   private var page = "home"
+  private var repairAttempt: HomePermissionRepair.Attempt? = null
+  private var repairMessage = ""
+  private var repairStage = 1
+  private var repairFocus: View? = null
   private var snapshot = JSONObject()
   private var receiverRegistered = false
   private var alive = true
@@ -82,7 +86,7 @@ class HomeActivity : Activity() {
       else @Suppress("DEPRECATION") registerReceiver(appReceiver, filter)
       appReceiverRegistered = true
     }
-    if (page == "apps") render()
+    if (page == "apps" || page == "repair") render()
     readSnapshot()
     handler.removeCallbacks(tick)
     handler.post(tick)
@@ -100,6 +104,8 @@ class HomeActivity : Activity() {
     scroll.smoothScrollTo(0, 0)
   }
   override fun onDestroy() {
+    repairAttempt?.close()
+    repairAttempt = null
     alive = false
     images.shutdownNow()
     io.shutdownNow()
@@ -163,6 +169,7 @@ class HomeActivity : Activity() {
   }
   private fun render() {
     updateButton = null
+    repairFocus = null
     val root = FrameLayout(this).apply { setBackgroundColor(bg) }
     heroArt = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     root.addView(heroArt, FrameLayout.LayoutParams(-1, dp(260)))
@@ -191,7 +198,9 @@ class HomeActivity : Activity() {
     if (!getPreferences(0).getBoolean("setup_seen", false)) {
       body.addView(button("Velkommen · Brug som startskærm") { setup() })
     }
-    if (page == "apps") {
+    if (page == "repair") {
+      repairPage()
+    } else if (page == "apps") {
       heading("Alle apps")
       appGrid()
     } else {
@@ -206,7 +215,7 @@ class HomeActivity : Activity() {
         body.addView(button("Opdater filmforslag i NorStream") { openNorstream("norstream://home/home") })
       } else shelf(newest, true)
     }
-    body.post { if (alive) { (nav.getChildAt(1) as? TextView)?.requestFocus(); tick.runOnce() } }
+    body.post { if (alive) { (repairFocus ?: nav.getChildAt(1))?.requestFocus(); tick.runOnce() } }
   }
   private fun Runnable.runOnce() { clock?.text = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()) }
   private fun entries(name: String): List<JSONObject> {
@@ -336,12 +345,7 @@ class HomeActivity : Activity() {
     AlertDialog.Builder(this).setTitle("NorStream Home")
       .setItems(choices) { _, which -> when (which) {
         0 -> chooseHome()
-        1 -> AlertDialog.Builder(this).setTitle("Brug NorStream med Hjem-knappen")
-          .setMessage("Hvis Hjem åbner Google, kan NorStream åbne din startskærm igen automatisk. Slå NorStream Home – Hjem-knap til på den næste side. Tjenesten reagerer kun på Googles startskærm og læser ikke skærmtekst, adgangskoder eller indhold i andre apps. Du kan slå den fra her igen.")
-          .setPositiveButton("Åbn og slå til") { _, _ ->
-            prefs.edit().putBoolean("override_google_home", true).apply()
-            safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-          }.setNegativeButton("Annuller", null).show()
+        1 -> { page = "repair"; render() }
         2 -> { prefs.edit().putBoolean("override_google_home", false).apply(); Toast.makeText(this, "Ekstra hjælp er slået fra", Toast.LENGTH_LONG).show() }
         3 -> openStore()
         4 -> openNorstream("norstream://home/settings")
@@ -349,6 +353,71 @@ class HomeActivity : Activity() {
         6 -> safeStart(Intent(Settings.ACTION_SETTINGS))
       } }.setNegativeButton("Luk", null).show()
     getPreferences(0).edit().putBoolean("setup_seen", true).apply()
+  }
+  private fun repairPage() {
+    heading("Få Hjem-knappen til at virke")
+    val active = HomeRedirectService.isEnabled(this) && HomeRedirectService.connected && !HomeRedirectService.startupError
+    if (active) repairStage = 4
+    body.addView(label(if (active) "Hjem-hjælpen er slået til. Tryk Hjem for at teste." else
+      "Hvis kontakten går tilbage til Off, skal Google TV give NorStream en ekstra tilladelse. Følg trinene her. Det skal kun gøres én gang.", 17f, muted))
+    body.addView(label(HomeRedirectService.permissionStatus(this) + " · " +
+      if (active) "Hjem-hjælp kører" else "Hjem-hjælp er ikke startet", 13f, muted).apply { setPadding(0, dp(8), 0, dp(8)) })
+    heading("1. Slå fejlfinding til")
+    body.addView(label("Åbn indstillingerne nedenfor. Slå USB-fejlretning til (kan også hedde Netværksfejlretning). Tryk derefter Tilbage hertil.", 15f, muted))
+    body.addView(button("1 · Åbn udviklerindstillinger") { repairStage = 2; openDeveloperSettings() }.apply { if (repairStage == 1) repairFocus = this })
+    heading("2. Giv NorStream tilladelse")
+    body.addView(label("Tryk nedenfor. Hvis boksen spørger ‘Tillad USB-fejlretning?’, vælg Tillad med fjernbetjeningen. Reparationen ændrer kun NorStreams tilladelse til Hjem-hjælpen.", 15f, muted))
+    body.addView(button(if (repairAttempt != null) "Venter på godkendelse …" else "2 · Reparer Hjem-knappen") { startHomeRepair() }.apply { if (repairStage == 2) repairFocus = this })
+    if (repairMessage.isNotBlank()) body.addView(label(repairMessage, 16f, blue).apply { setPadding(0, dp(8), 0, dp(8)) })
+    heading("3. Slå Hjem-hjælpen til")
+    body.addView(label("Vælg NorStream Home – Hjem-knap på den næste side. Slå den til, og godkend Androids besked. Gå tilbage og tryk Hjem for at teste.", 15f, muted))
+    body.addView(button("3 · Aktivér Hjem-hjælp") {
+      getSharedPreferences("norstream-home-settings", MODE_PRIVATE).edit().putBoolean("override_google_home", true).apply()
+      safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }.apply { if (repairStage == 3) repairFocus = this })
+    heading("4. Slå fejlfinding fra igen")
+    body.addView(label("Når Hjem-knappen virker: Åbn udviklerindstillinger, og slå USB-/netværksfejlretning fra igen. Hjem-hjælpen beholder sin tilladelse.", 15f, muted))
+    body.addView(button("4 · Åbn og slå fejlfinding fra") { openDeveloperSettings() }.apply { if (repairStage == 4) repairFocus = this })
+  }
+  private fun openDeveloperSettings() {
+    try { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+    catch (_: Exception) {
+      AlertDialog.Builder(this).setTitle("Åbn udviklerindstillinger")
+        .setMessage("Gå til Indstillinger → System → Om. Tryk syv gange på Android TV OS-build. Gå derefter til System → Udviklerindstillinger og slå USB-fejlretning til.")
+        .setPositiveButton("Åbn indstillinger") { _, _ -> safeStart(Intent(Settings.ACTION_SETTINGS)) }.setNegativeButton("Luk", null).show()
+    }
+  }
+  private fun startHomeRepair() {
+    if (repairAttempt != null) return
+    val attempt = HomePermissionRepair.Attempt()
+    repairAttempt = attempt
+    repairStage = 2
+    repairMessage = "Vent på boksens godkendelse. Vælg Tillad, hvis den spørger."
+    render()
+    val waiting = AlertDialog.Builder(this).setTitle("Tillad på fjernsynet")
+      .setMessage("NorStream kontakter kun denne boks. Vælg Tillad, hvis Android viser en besked om USB-fejlretning. Det kan tage op til halvandet minut.")
+      .setCancelable(false).setNegativeButton("Afbryd") { _, _ -> attempt.close() }.create()
+    waiting.show()
+    io.execute {
+      val message = try {
+        attempt.run(HomeRepairKeys.load(this))
+        "Tilladelsen er givet ✓ Fortsæt nu med trin 3."
+      } catch (_: java.net.ConnectException) {
+        "Fejlfinding er ikke tilgængelig. Slå USB-/netværksfejlretning til i trin 1, og prøv igen."
+      } catch (_: java.net.SocketTimeoutException) {
+        "Ingen godkendelse modtaget. Vælg Tillad på boksen, når du prøver trin 2 igen. Hvis din boks kun har trådløs parring med kode, kan denne lokale reparation ikke bruges."
+      } catch (_: Exception) {
+        "Reparationen blev ikke bekræftet eller blev afbrudt. Ingen andre app-tilladelser er ændret. Prøv igen efter trin 1."
+      } finally { attempt.close() }
+      handler.post {
+        if (repairAttempt === attempt) repairAttempt = null
+        if (alive) {
+          waiting.dismiss(); repairMessage = message
+          if (message.startsWith("Tilladelsen er givet")) repairStage = 3
+          if (page == "repair") render()
+        }
+      }
+    }
   }
   private fun chooseHome() {
     if (isDefaultHome()) { Toast.makeText(this, "NorStream Home er allerede valgt", Toast.LENGTH_LONG).show(); return }
