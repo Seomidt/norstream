@@ -189,7 +189,9 @@ export function UpdateBanner({ quiet }: { quiet: boolean }) {
       }
       if (outcome.kind === 'cancelled') {
         markReady();
-        if (foundRef.current?.versionCode === info.versionCode) later();
+        if (foundRef.current?.versionCode === info.versionCode) {
+          setMessage('Opdateringen blev ikke installeret. Tryk Installér nu igen. Hvis Android spørger, skal du tillade installation fra NorStream.');
+        }
         return;
       }
       setMessage(outcome.text);

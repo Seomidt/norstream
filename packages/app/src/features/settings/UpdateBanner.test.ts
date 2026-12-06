@@ -249,3 +249,23 @@ describe('APK-opdatering venter under afspilning', () => {
     expect(f.install).not.toHaveBeenCalled();
   });
 });
+
+
+it('beholder knappen og viser en forklaring naar Android returnerer uden installation', async () => {
+  await mount(); await advance(60_000); await pressUpdate();
+  expect(tree!.toJSON()).not.toBeNull();
+  expect(tree!.root.findByType('TvPressable' as any).props.disabled).toBe(false);
+  expect(tree!.root.findAllByType('Text' as any).some(node => node.children.join('').includes('Opdateringen blev ikke installeret'))).toBe(true);
+  await pressUpdate();
+  expect(f.install).toHaveBeenCalledTimes(2);
+  expect(f.download).toHaveBeenCalledTimes(1);
+});
+
+it('viser 8-procent-fejlen og goer opdateringsknappen klar til et nyt forsoeg', async () => {
+  f.download.mockRejectedValueOnce(new Error('Hentningen gik i stå ved 8 %'));
+  await mount(); await advance(60_000);
+  expect(tree!.root.findByType('TvPressable' as any).props.disabled).toBe(false);
+  expect(tree!.root.findAllByType('Text' as any).some(node => node.children.join('').includes('ved 8 %'))).toBe(true);
+  await pressUpdate(); expect(f.download).toHaveBeenCalledTimes(2);
+  expect(f.install).toHaveBeenCalledTimes(1);
+});

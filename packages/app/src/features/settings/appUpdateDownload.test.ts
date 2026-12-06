@@ -40,6 +40,10 @@ vi.mock('expo-file-system/legacy', () => ({
   }),
   readDirectoryAsync: vi.fn(async () => [...f.files.keys()].map(path => path.split('/').at(-1)!)),
   deleteAsync: vi.fn(async (uri: string) => { f.files.delete(uri); }),
+  moveAsync: vi.fn(async ({ from, to }: { from: string; to: string }) => {
+    if (!f.files.has(from)) throw new Error('Filen mangler');
+    f.files.set(to, f.files.get(from)!); f.files.delete(from);
+  }),
   getContentUriAsync: vi.fn(async (uri: string) => { if (f.holdContent !== null) await f.holdContent; return uri; }),
   createDownloadResumable: vi.fn((_url: string, target: string, _options: unknown, progress: Task['progress'], resumeData?: string) => {
     const start = (): Promise<Result> => {
@@ -222,7 +226,7 @@ describe('APK-download giver afspilningen nettet', () => {
     const release = api.pauseApkDownloads(); await flush(); release(); await flush();
     finish(f.tasks[1]!, 200, 130); await flush();
     expect(f.starts).toHaveLength(3); expect(f.tasks[2]!.downloadAsync).toHaveBeenCalledTimes(1);
-    expect(f.files.get(path())).toBe(0);
+    expect(f.files.get(f.tasks[2]!.target)).toBe(0);
     finish(f.tasks[2]!); await expect(result).resolves.toBe(path()); expect(f.peak).toBe(1);
   });
 
@@ -247,4 +251,44 @@ describe('APK-download giver afspilningen nettet', () => {
     await flush(); const release = api.pauseApkDownloads(); contentReady();
     await rejected; expect(f.launch).not.toHaveBeenCalled(); release();
   });
+});
+
+
+it('frigiver en hentning der sidder fast ved 8 procent, selv naar native afbryd aldrig svarer', async () => {
+  const result = api.downloadApk(info());
+  await flush();
+  const task = f.tasks[0]!;
+  progress(task, 8);
+  task.cancelAsync.mockImplementation(() => new Promise(() => {}));
+  let error: unknown;
+  result.catch(value => { error = value; });
+  await vi.advanceTimersByTimeAsync(50_000); await flush();
+  expect(error).toBeInstanceOf(Error);
+  expect((error as Error).message).toContain('Hentningen gik i stå');
+});
+
+
+it('et nyt forsoeg bruger en anden fil og ignorerer sene native haendelser', async () => {
+  const listener = vi.fn(); const unsubscribe = api.onDownloadProgress(listener);
+  const first = api.downloadApk(info()); const failed = expect(first).rejects.toThrow('Hentningen gik i stå');
+  await flush(); const old = f.tasks[0]!; progress(old, 8);
+  old.cancelAsync.mockImplementation(() => new Promise(() => {}));
+  await vi.advanceTimersByTimeAsync(50_000); await failed;
+  const second = api.downloadApk(info()); await flush(); const fresh = f.tasks[1]!;
+  expect(fresh.target).not.toBe(old.target);
+  listener.mockClear(); progress(old, 40); expect(listener).not.toHaveBeenCalled();
+  finish(fresh); await expect(second).resolves.toBe(path());
+  finish(old, 200, 80); await flush();
+  expect(f.files.get(path())).toBe(100); unsubscribe();
+});
+
+it('frigiver koeen hvis hverken native pause eller afbryd svarer', async () => {
+  const first = api.downloadApk(info()); const failed = expect(first).rejects.toThrow('sættes på pause');
+  await flush(); const task = f.tasks[0]!;
+  task.pauseAsync.mockImplementation(() => new Promise(() => {}));
+  task.cancelAsync.mockImplementation(() => new Promise(() => {}));
+  const release = api.pauseApkDownloads();
+  await vi.advanceTimersByTimeAsync(10_000); await failed;
+  release(); const retry = api.downloadApk(info()); await flush();
+  finish(f.tasks[1]!); await expect(retry).resolves.toBe(path());
 });

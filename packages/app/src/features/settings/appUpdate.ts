@@ -7,6 +7,7 @@ import {
   deleteAsync,
   getContentUriAsync,
   getInfoAsync,
+  moveAsync,
   readDirectoryAsync,
 } from 'expo-file-system/legacy';
 import { isTV } from '../../ui/tv.js';
@@ -118,6 +119,8 @@ async function waitForDownloadSlot(): Promise<void> {
 
 /** Saa laenge en hentning maa staa uden nye bytes, foer den regnes for gaaet i staa. */
 const DOWNLOAD_STALL_MS = 45_000;
+const PAUSE_TIMEOUT_MS = 10_000;
+let downloadAttempt = 0;
 
 function stallError(written: number, size: number | null): Error {
   const percent = size === null || size <= 0 ? null : Math.floor((100 * written) / size);
@@ -144,7 +147,7 @@ async function removeOtherApks(keepVersion: number): Promise<void> {
   if (cacheDirectory === null) return;
   const names = await readDirectoryAsync(cacheDirectory).catch(() => []);
   for (const name of names) {
-    if (!/^norstream-\d+\.apk$/.test(name) && name !== 'norstream-opdatering.apk') continue;
+    if (!/^norstream-\d+(?:-\d+-\d+\.part)?\.apk$/.test(name) && name !== 'norstream-opdatering.apk') continue;
     if (name === `norstream-${keepVersion}.apk`) continue;
     await deleteAsync(`${cacheDirectory}${name}`, { idempotent: true }).catch(() => undefined);
   }
@@ -171,7 +174,8 @@ export function downloadApk(info: { versionCode: number; url: string; size: numb
     if (ready !== null) return ready;
     await waitForDownloadSlot();
     await removeOtherApks(info.versionCode);
-    const target = apkPath(info.versionCode);
+    // En opgivet native hentning kan stadig skrive. Hvert forsoeg har sin egen fil.
+    const target = `${cacheDirectory}norstream-${info.versionCode}-${Date.now()}-${++downloadAttempt}.part.apk`;
     await deleteAsync(target, { idempotent: true }).catch(() => undefined);
     // Afspilning kan vaere begyndt under et af filsystemets async-kald.
     await waitForDownloadSlot();
@@ -186,11 +190,23 @@ export function downloadApk(info: { versionCode: number; url: string; size: numb
     let idleMs = 0;
     let runningSince: number | null = null;
     let stalled = false;
+    let abandoned = false;
+    let pauseTimer: ReturnType<typeof setTimeout> | null = null;
+    let rejectAbort!: (cause: Error) => void;
+    const abort = new Promise<never>((_resolve, reject) => { rejectAbort = reject; });
+    const abandon = (cause: Error): void => {
+      if (abandoned) return;
+      abandoned = true;
+      rejectAbort(cause);
+      // Afvent aldrig native afbryd: det er netop det kald der kan haenge.
+      void task.cancelAsync().catch(() => undefined);
+    };
     const stopClock = (): void => {
       if (runningSince !== null) idleMs += Date.now() - runningSince;
       runningSince = null;
     };
     const makeTask = (resumeData?: string) => createDownloadResumable(info.url, target, {}, ({ totalBytesWritten, totalBytesExpectedToWrite }) => {
+      if (abandoned) return;
       if (totalBytesWritten !== lastWritten) {
         lastWritten = totalBytesWritten;
         idleMs = 0;
@@ -213,7 +229,7 @@ export function downloadApk(info: { versionCode: number; url: string; size: numb
       stalled = true;
       stopClock();
       clearInterval(watchdog);
-      void task.cancelAsync().catch(() => undefined);
+      abandon(stallError(lastWritten, info.size));
     }, 5_000);
     let result: Awaited<ReturnType<typeof task.downloadAsync>>;
     try {
@@ -228,6 +244,7 @@ export function downloadApk(info: { versionCode: number; url: string; size: numb
           pause: (): void => {
             if (finished || pauseResult !== null || stalled) return;
             stopClock();
+            pauseTimer = setTimeout(() => abandon(new Error('Hentningen kunne ikke sættes på pause. Prøv igen.')), PAUSE_TIMEOUT_MS);
             pauseResult = task.pauseAsync().then(() => true).catch(async () => {
               // En afsluttet eller endnu ikke registreret native opgave kan
               // ikke pauses. Stop den, og hent forfra efter afspilningen.
@@ -241,7 +258,7 @@ export function downloadApk(info: { versionCode: number; url: string; size: numb
         runningSince = Date.now();
         let failure: unknown;
         try {
-          result = await (resume ? task.resumeAsync() : task.downloadAsync());
+          result = await Promise.race([resume ? task.resumeAsync() : task.downloadAsync(), abort]);
         } catch (cause: unknown) {
           failure = cause;
           result = undefined;
@@ -249,7 +266,10 @@ export function downloadApk(info: { versionCode: number; url: string; size: numb
         finished = true;
         stopClock();
         if (activeDownload === cycle) activeDownload = null;
-        const paused: boolean | null = pauseResult === null ? null : await pauseResult;
+        if (abandoned) throw failure;
+        const paused: boolean | null = pauseResult === null ? null : await Promise.race([pauseResult, abort]);
+        if (pauseTimer !== null) clearTimeout(pauseTimer);
+        pauseTimer = null;
         // Native kan naa at afslutte filen samtidig med pause-anmodningen.
         // En hel fil har forrang; der maa ikke startes endnu en hentning.
         if (result != null) {
@@ -300,9 +320,12 @@ export function downloadApk(info: { versionCode: number; url: string; size: numb
       await deleteAsync(target, { idempotent: true }).catch(() => undefined);
       if (stalled) throw stallError(lastWritten, info.size);
       logEvent('opdatering', `hentningen fejlede: ${cause instanceof Error ? cause.message.replace(/https?:\/\/\S+/g, '[adresse]') : 'ukendt fejl'}`);
+      if (abandoned && cause instanceof Error) throw cause;
       throw new Error('APK’en kunne ikke hentes. Er der forbindelse? Prøv igen.');
     } finally {
+      abandoned = true;
       clearInterval(watchdog);
+      if (pauseTimer !== null) clearTimeout(pauseTimer);
       if (activeDownload === control) activeDownload = null;
     }
     if (result == null) {
@@ -321,7 +344,10 @@ export function downloadApk(info: { versionCode: number; url: string; size: numb
       await deleteAsync(target, { idempotent: true }).catch(() => undefined);
       throw new Error('Hentningen blev afbrudt, før filen var hel. Prøv igen.');
     }
-    return result.uri;
+    const readyTarget = apkPath(info.versionCode);
+    await deleteAsync(readyTarget, { idempotent: true });
+    await moveAsync({ from: target, to: readyTarget });
+    return readyTarget;
   }).finally(() => {
     if (inFlight.get(info.versionCode) === promise) inFlight.delete(info.versionCode);
     notify(null);
@@ -353,6 +379,7 @@ export async function installApk(localUri: string): Promise<InstallOutcome> {
     // RETURN_RESULT: installeren svarer med om det lykkedes, og hvorfor ikke.
     result = await IntentLauncher.startActivityAsync('android.intent.action.INSTALL_PACKAGE', {
       data: contentUri,
+      type: 'application/vnd.android.package-archive',
       flags: 1,
       extra: { 'android.intent.extra.RETURN_RESULT': true },
     });
