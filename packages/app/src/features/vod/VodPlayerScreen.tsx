@@ -620,6 +620,8 @@ export function VodPlayerScreen({ session, playback, onBack }: Props) {
         // filmen med det samme. Pil op henter knapperne (Undertekster, Lyd).
         initialBarShown={!isTV}
         selectShowsControls={isTV}
+        // Undertekst-/lydvalget har fjernbetjeningen paa tv (som i live, v438).
+        suspended={isTV && picker !== null}
         onPlayerKey={(key) => {
           try {
             if (key === 'select' || key === 'playPause') {

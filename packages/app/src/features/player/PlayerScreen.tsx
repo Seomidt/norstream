@@ -1621,7 +1621,10 @@ export function PlayerScreen({
         // live-kanal bliver bjaelken fremme, saa "Start forfra" (eller hvornaar den kommer) kan ses.
         initialBarShown={!isTV || !restarted}
         selectShowsControls={restarted}
-        suspended={showingChannels}
+        // Kanallisten og (paa tv) tekstvalget har fjernbetjeningen: saa roerer
+        // afspilleren ikke tastetrykkene, og den usynlige fokusflade fjernes, saa
+        // fokus bliver i listen og man kan gaa op til "Ingen" (v438).
+        suspended={showingChannels || (isTV && showingSubtitles)}
         onPlayerKey={(key) => {
           try {
             if (key === 'select' || key === 'playPause') {

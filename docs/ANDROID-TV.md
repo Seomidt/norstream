@@ -383,6 +383,12 @@ Lys, og stedet solen regnes for.
   bjælken holdes skjult, og den usynlige fokusflade fjernes; når listen
   lukker, kommer fladen igen med `hasTVPreferredFocus`, så fokus er tilbage
   i afspilleren.
+- **Spor-vælgeren** (Undertekster/Lydspor, `features/player/TrackPicker.tsx`,
+  v438) gør det samme: fokusfælde i alle retninger, det valgte spor har
+  fokus fra start, Tilbage lukker, og afspilleren er `suspended` imens.
+  Uden det tog den usynlige fokusflade fokus, når bjælken gemte sig, og
+  man kunne ikke gå op til "Ingen". **Alt der lægges oven på afspilleren
+  og skal have fokus, skal have det samme.**
 - **"I aften" og "Fordi du så …"** på forsiden (v340) er almindelige
   vandrette rækker af `TvPressable`-kort som de andre; ingen knapper inde i
   kortene. Kortet i "I aften" (`ProgrammeCard`) gør OK-handlingen synlig i
