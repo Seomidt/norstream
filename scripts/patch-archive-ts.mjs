@@ -66,7 +66,7 @@ const v424After = v419After
 // v426: den bestilte laengde er kun et opstartsestimat. Ved rigtig EOF
 // erstattes det af sidste sample, ellers kan Media3 aldrig melde STATE_ENDED
 // for et afkortet svar (fx 1039 s leveret af 2705 s oplyst i v425-loggen).
-const after = v424After
+const v426After = v424After
   .replace(
     `      else object : androidx.media3.extractor.Extractor by extractor {
         override fun init(output: androidx.media3.extractor.ExtractorOutput) {
@@ -121,11 +121,92 @@ const after = v424After
         }
         override fun seek(position: Long, timeUs: Long) {`,
   );
+// v439: live-TS efter et udfald. Panelet sender ved hver ny forbindelse sit
+// forbuffer (op til et minut) igen; var kanalens signal vaek, havde boksen
+// allerede vist det hele, og det samme minut kom igen ved hver genforbindelse.
+// NorstreamLiveSeen (scripts/native-live) kasserer efter PTS det der allerede
+// blev lagt i koeen. Appen markerer en genforbindelse med fragmentet
+// #norstream-resume; et fragment er aldrig en del af HTTP-forespoergslen.
+const after = v426After
+  .replace(
+    `  val mediaSourceFactory = if (archiveTs) {`,
+    `  NorstreamLiveSeen.sourceChanged()
+  val liveTs = !archiveTs && videoSource.uri?.scheme?.startsWith("http") == true && !path.endsWith(".m3u8")
+  val mediaSourceFactory = if (archiveTs) {`,
+  )
+  .replace(
+    `    DefaultMediaSourceFactory(context, extractors).setDataSourceFactory(sequentialFactory)
+  } else buildMediaSourceFactory(context, sequentialFactory)`,
+    `    DefaultMediaSourceFactory(context, extractors).setDataSourceFactory(sequentialFactory)
+  } else if (liveTs) {
+    val defaults = androidx.media3.extractor.DefaultExtractorsFactory()
+    val liveKey = videoSource.uri?.buildUpon()?.fragment(null)?.build()?.toString().orEmpty()
+    val liveResume = videoSource.uri?.fragment == "norstream-resume"
+    fun wrapLive(extractors: Array<androidx.media3.extractor.Extractor>) = extractors.map { extractor ->
+      val ts = extractor.underlyingImplementation as? androidx.media3.extractor.ts.TsExtractor
+      // Tidsjusteringen er privat i TsExtractor. Uden den roeres stroemmen ikke.
+      val adjuster = ts?.let {
+        try {
+          (androidx.media3.extractor.ts.TsExtractor::class.java.getDeclaredField("timestampAdjusters")
+            .apply { isAccessible = true }.get(it) as? List<*>)?.firstOrNull() as? androidx.media3.common.util.TimestampAdjuster
+        } catch (e: Exception) { null }
+      }
+      if (adjuster == null) extractor
+      else object : androidx.media3.extractor.Extractor by extractor {
+        private val seen = NorstreamLiveSeen.open(liveKey, liveResume)
+        // Kun en egentlig live-stroem (ingen laengde, ingen spoling). En .ts-film
+        // spoler til start med seek(0) og maa aldrig "springe over".
+        private var liveStream = false
+        override fun init(output: androidx.media3.extractor.ExtractorOutput) {
+          extractor.init(object : androidx.media3.extractor.ExtractorOutput by output {
+            override fun seekMap(seekMap: androidx.media3.extractor.SeekMap) {
+              liveStream = !seekMap.isSeekable && seekMap.durationUs == androidx.media3.common.C.TIME_UNSET
+              output.seekMap(seekMap)
+            }
+            override fun track(id: Int, type: Int): androidx.media3.extractor.TrackOutput {
+              val track = output.track(id, type)
+              val av = type == androidx.media3.common.C.TRACK_TYPE_AUDIO || type == androidx.media3.common.C.TRACK_TYPE_VIDEO
+              val video = type == androidx.media3.common.C.TRACK_TYPE_VIDEO
+              return object : androidx.media3.extractor.TrackOutput by track {
+                override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: androidx.media3.extractor.TrackOutput.CryptoData?) {
+                  // En kasseret sample efterlader kun sine bytes uden metadata,
+                  // ligesom SampleQueue selv goer mens den venter paa et noeglebillede.
+                  val offsetUs = adjuster.timestampOffsetUs
+                  if (!liveStream || offsetUs == androidx.media3.common.C.TIME_UNSET) {
+                    track.sampleMetadata(timeUs, flags, size, offset, cryptoData)
+                    return
+                  }
+                  val pts = androidx.media3.common.util.TimestampAdjuster.usToNonWrappedPts(timeUs - offsetUs)
+                  if (av && !seen.keep(video, pts, (flags and androidx.media3.common.C.BUFFER_FLAG_KEY_FRAME) != 0, System.currentTimeMillis())) return
+                  // Efter et spring starter det nye indhold ved 0 for alle spor;
+                  // undertekster fra det allerede viste minut kasseres.
+                  val presentationUs = seen.presentationUs(timeUs, pts)
+                  if (seen.shifted() && presentationUs < 0L) return
+                  track.sampleMetadata(presentationUs, flags, size, offset, cryptoData)
+                }
+              }
+            }
+          })
+        }
+        override fun seek(position: Long, timeUs: Long) {
+          if (position == 0L && liveStream) seen.restart()
+          extractor.seek(position, timeUs)
+        }
+      }
+    }.toTypedArray()
+    val extractors = object : androidx.media3.extractor.ExtractorsFactory by defaults {
+      override fun createExtractors() = wrapLive(defaults.createExtractors())
+      override fun createExtractors(uri: android.net.Uri, headers: Map<String, List<String>>) =
+        wrapLive(defaults.createExtractors(uri, headers))
+    }
+    DefaultMediaSourceFactory(context, extractors).setDataSourceFactory(sequentialFactory)
+  } else buildMediaSourceFactory(context, sequentialFactory)`,
+  );
 const hash = '8ffd704064677f8862f093b43a14c20584c6235b9602384979a0e5498cb943ee';
 export function patchArchiveTs(source) {
   const digest = text => createHash('sha256').update(text).digest('hex');
   if (digest(source) === hash && source.split(before).length === 2) return source.replace(before, after);
-  const original = source.replace(after, before).replace(v424After, before).replace(v419After, before).replace(previousAfter, before);
+  const original = source.replace(after, before).replace(v426After, before).replace(v424After, before).replace(v419After, before).replace(previousAfter, before);
   if (digest(original) === hash) return patchArchiveTs(original);
   throw new Error('Ukendt expo-video DataSourceUtils.kt: kontroller arkiv-patch foer build');
 }

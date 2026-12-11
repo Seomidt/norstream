@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "dk.seomidt.norstream",
-      "versionCode": 438,
+      "versionCode": 439,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ]

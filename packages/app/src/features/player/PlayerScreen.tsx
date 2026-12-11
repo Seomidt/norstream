@@ -41,6 +41,8 @@ import { recordChannelWatch, saveArchiveProgress } from '../../storage/history.j
 import { archiveComplete, archiveCompleteAt, archiveContinuation, archivePlaybackBounds, archiveWindow, MINUTE_SHORTFALL_TOLERANCE_MS } from './archiveContinuation.js';
 import { PlaybackConnection } from './playbackConnection.js';
 import { LivePlaybackHealth, PlaybackRecovery } from './playbackRecovery.js';
+import { MAX_SEEN_WAIT_MS, WAITING_FOR_SIGNAL, isLiveResume, liveSeenLine, liveSeenState, markLiveResume, seenOnly } from './liveSeen.js';
+import type { LiveSeenState } from './liveSeen.js';
 import { clockOf, logEvent } from '../../diagnostics/log.js';
 import { FALLBACK_FORMAT, formatForPlatform, hasFormatFallback, surfaceTypeForPlatform } from './format.js';
 import { restartBlockFor, restartHint } from './restart.js';
@@ -169,6 +171,16 @@ export function PlayerScreen({
   const suspendedRef = useRef(false);
   /** En live-genforbindelse er i gang: vis "Forbinder …" i stedet for et frosset billede. */
   const [reconnecting, setReconnecting] = useState(false);
+  /**
+   * v439: kanalens signal er vaek hos udbyderen, og panelet sender kun det
+   * minut der allerede er vist. Native kasserer det (liveSeen.ts); skaermen
+   * siger "Venter på signal …" og genforbinder uden at bruge forsoegene.
+   */
+  const [waitingForSignal, setWaitingForSignal] = useState(false);
+  const liveSeen = useRef<LiveSeenState | null>(null);
+  const loadStartedAt = useRef(0);
+  const seenWaitSince = useRef<number | null>(null);
+  const loggedSkip = useRef(false);
   /** Sidste native tal fra timeUpdate (billeder, buffer, netvaerk), til diagnoselinjerne. */
   const lastFrameSample = useRef<VideoFrameSample | null>(null);
   /** Efter et udfald: det foerste timeUpdate baerer netvaerkstallene fra den afsluttede indlaesning. */
@@ -395,6 +407,20 @@ export function PlayerScreen({
         programmeStart: context?.programme.start.getTime(), programmeStop: context?.programme.stop.getTime(),
         segmentStart: context?.segmentStart, queued: sample.videoQueuedFrames ?? undefined,
         rendered: sample.videoRenderedFrames ?? undefined, dropped: sample.videoDroppedFrames ?? undefined });
+      // v439: foer connection.position, som afviser tal mens en kilde indlaeses:
+      // netop da ved native om forbindelsen kun har leveret allerede vist indhold.
+      const seen = context === null ? liveSeenState(sample, Date.now()) : null;
+      if (seen !== null) {
+        liveSeen.current = seen;
+        if (!seen.waiting && player.playing) {
+          seenWaitSince.current = null;
+          setWaitingForSignal(false);
+          if (seen.skippedSeconds > 0 && !loggedSkip.current) {
+            loggedSkip.current = true;
+            logEvent('afspiller', liveSeenLine(seen.skippedSeconds));
+          }
+        }
+      }
       // Positionen bekraefter ogsaa seek mens load stadig afventer det.
       if (!connection.position(currentTime)) return;
       positionRef.current = isTV && context !== null
@@ -694,7 +720,17 @@ export function PlayerScreen({
     const segment = archiveRef.current;
     if (segment === null) liveHealth.current.beginLoad();
     const seek = segment?.seekSeconds ?? 0;
-    logEvent('afspiller', `indlaeser kilde ${sourceRevision}: ${segment === null ? 'live' : 'arkiv'}, ${/\.m3u8(\?|$)/.test(source) ? 'hls' : 'ts'}, aarsag ${sourceReason.current}`);
+    // v439: en live-genforbindelse beder native kassere det allerede viste
+    // forbuffer. Et kanalskift, en start eller "Prøv igen" beholder det.
+    const resume = segment === null && isLiveResume(sourceReason.current);
+    if (!resume) {
+      seenWaitSince.current = null;
+      setWaitingForSignal(false);
+    }
+    loadStartedAt.current = Date.now();
+    liveSeen.current = null;
+    loggedSkip.current = false;
+    logEvent('afspiller', `indlaeser kilde ${sourceRevision}: ${segment === null ? 'live' : 'arkiv'}, ${/\.m3u8(\?|$)/.test(source) ? 'hls' : 'ts'}, aarsag ${sourceReason.current}${resume ? ', uden allerede vist forbuffer' : ''}`);
     positionRef.current = seek;
     archiveVideoClock.current.reset(seek, segment?.durationSeconds);
     const linear = Platform.OS === 'android' && segment !== null && (segment.dialect === 'php' || segment.format === 'ts');
@@ -703,7 +739,7 @@ export function PlayerScreen({
     const stopObserving = segment === null ? null : watchArchivePreparation(player, connection, seek, line => logEvent('arkiv', line));
     // v397: et arkivstykke ad gangen gennem den serialiserede forbindelse.
     // Ingen native playlist, preload eller ekstra dekoder ved arkivskift.
-    void connection.load(streamSource(source), segment !== null, seek, playIntent.current, linear ? 'replay' : false)
+    void connection.load(resume ? markLiveResume(streamSource(source)) : streamSource(source), segment !== null, seek, playIntent.current, linear ? 'replay' : false)
       .then(() => {
         if (cancelled) return;
         stopObserving?.('klar');
@@ -846,6 +882,34 @@ export function PlayerScreen({
       clearStallTimer();
       if (!mayPlay()) {
         logEvent('afspiller', `fejl ignoreret (${reason}): ${playIntent.current ? 'appen i baggrunden' : 'pause'}`);
+        return;
+      }
+
+      // v439: forbindelsen gav kun det minut der allerede er vist (native
+      // kasserede det). Kanalens signal er vaek hos udbyderen; det er ikke
+      // en fejl i forbindelsen, saa hverken forsoeg, HLS-skift eller
+      // fejlskaerm — vent og spoerg igen, hoejst ti minutter.
+      const seenState = liveSeen.current;
+      if (archiveRef.current === null && !isRadio && seenState !== null && seenOnly(seenState, loadStartedAt.current)) {
+        const since = seenWaitSince.current ?? Date.now();
+        seenWaitSince.current = since;
+        if (Date.now() - since >= MAX_SEEN_WAIT_MS) {
+          logEvent('afspiller', `live v439: intet nyt indhold i ${Math.round((Date.now() - since) / 60_000)} min; opgiver`);
+          gaveUp = true;
+          setWaitingForSignal(false);
+          setStreamError('Kanalen sender ikke lige nu. Prøv igen.');
+          return;
+        }
+        logEvent('afspiller', `live v439: forbindelsen (${reason}) gav kun allerede vist indhold (${seenState.skippedSeconds.toFixed(1)} s); venter paa signal og genforbinder om ${ESCALATED_BACKOFF_MS / 1000} s`);
+        setReconnecting(true);
+        setWaitingForSignal(true);
+        setRadioState('connecting');
+        setAudioState(WAITING_FOR_SIGNAL);
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          if (cancelled || !mayPlay()) return;
+          requestSource(source, 'venter paa nyt signal');
+        }, ESCALATED_BACKOFF_MS);
         return;
       }
 
@@ -1544,7 +1608,7 @@ export function PlayerScreen({
           {channel.name}
         </Text>
         <ActivityIndicator color={colors.accent} />
-        <Text style={styles.connectingHint}>{audioState === 'Venter på næste arkivstykke …' ? audioState : 'Forbinder …'}</Text>
+        <Text style={styles.connectingHint}>{waitingForSignal ? WAITING_FOR_SIGNAL : audioState === 'Venter på næste arkivstykke …' ? audioState : 'Forbinder …'}</Text>
       </View>
     ) : null;
 

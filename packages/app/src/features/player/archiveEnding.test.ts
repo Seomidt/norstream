@@ -239,7 +239,7 @@ describe('TV2: igangvaerende udsendelse slutter under forsinket afspilning', () 
     }
     expect(f.requests.map(request => request.from)).toEqual([at('18:00:00'), at('18:00:00'), at('18:01:00'), at('18:01:00')]);
     expect(f.loads.map(load => load.seek)).toEqual([0, 30, 0, 30]);
-    expect(f.loads.map(load => load.source)).not.toContain('https://example.invalid/live.ts');
+    expect(f.loads.map(load => String(load.source).split('#')[0])).not.toContain('https://example.invalid/live.ts');
     expect(f.back).not.toHaveBeenCalled();
   });
 
@@ -317,7 +317,7 @@ describe('TV2: igangvaerende udsendelse slutter under forsinket afspilning', () 
     await advance(30_000);
     expect(f.requests[1]).toEqual({ from: at('18:17:00'), minutes: 1 });
     expect(f.loads).toHaveLength(2);
-    expect(f.loads.map(load => load.source)).not.toContain('https://example.invalid/live.ts');
+    expect(f.loads.map(load => String(load.source).split('#')[0])).not.toContain('https://example.invalid/live.ts');
   });
 
   it('sidste billedhaendelse foer EOF maa ikke ligne tilbagespoling under ventning', async () => {
@@ -395,7 +395,7 @@ describe('TV2: igangvaerende udsendelse slutter under forsinket afspilning', () 
     expect(texts).not.toContain('Arkivstykket er slut');
     await act(async () => { vi.advanceTimersByTime(60_000); });
     expect(f.requests).toHaveLength(2);
-    expect(f.loads.map(load => load.source)).not.toContain('https://example.invalid/live.ts');
+    expect(f.loads.map(load => String(load.source).split('#')[0])).not.toContain('https://example.invalid/live.ts');
   });
 
   it('et stykke der ramte den levende kant inde i slutmargenen afsluttes uden et nyt stykke (v425)', async () => {
@@ -454,7 +454,7 @@ describe('TV2: igangvaerende udsendelse slutter under forsinket afspilning', () 
     expect(f.back).not.toHaveBeenCalled();
     expect(f.requests[2]).toEqual({ from: at('18:21:00'), minutes: 14 });
     expect(f.loads[2]!.seek).toBeCloseTo(9.34);
-    expect(f.loads.map(load => load.source)).not.toContain('https://example.invalid/live.ts');
+    expect(f.loads.map(load => String(load.source).split('#')[0])).not.toContain('https://example.invalid/live.ts');
     const texts = tree!.root.findAllByType('Text' as any).map(n => n.children.join('')).join(' ');
     expect(texts).not.toContain('kunne ikke afspilles');
   });
@@ -548,9 +548,10 @@ describe('Live: baade lyd og billede stopper uden native fejl', () => {
   }
   it('TV2-loggens 48/67 sekunders TS-EOF skifter til HLS trods stabilt nulstillet genforsoegsbudget', async () => {
     await mountLive(); await shortEnd(48); await advance(1500);
-    expect(f.loads.map(load => load.source)).toEqual(['https://example.invalid/live.ts', 'https://example.invalid/live.ts']);
+    // v439: genforbindelsen beder native kassere det allerede viste forbuffer.
+    expect(f.loads.map(load => load.source)).toEqual(['https://example.invalid/live.ts', 'https://example.invalid/live.ts#norstream-resume']);
     await shortEnd(67);
-    expect(f.loads.map(load => load.source)).toEqual(['https://example.invalid/live.ts', 'https://example.invalid/live.ts', 'https://example.invalid/live.m3u8']);
+    expect(f.loads.map(load => load.source)).toEqual(['https://example.invalid/live.ts', 'https://example.invalid/live.ts#norstream-resume', 'https://example.invalid/live.m3u8']);
     await shortEnd(77); await advance(1500);
     // v424: to korte HLS-forloeb er ikke en doed kanal. Genforbind videre
     // efter 5 s i stedet for fejlskaermen; samme ene forbindelse.
@@ -599,7 +600,7 @@ describe('Live: baade lyd og billede stopper uden native fejl', () => {
       await status('error'); await advance(attempt * 1500);
     }
     expect(f.loads.map(load => load.source)).toEqual([
-      'https://example.invalid/live.ts', 'https://example.invalid/live.ts',
+      'https://example.invalid/live.ts', 'https://example.invalid/live.ts#norstream-resume',
       'https://example.invalid/live.m3u8', 'https://example.invalid/live.m3u8', 'https://example.invalid/live.m3u8',
     ]);
     const texts = tree!.root.findAllByType('Text' as any).map(node => node.children.join('')).join(' ');
@@ -609,7 +610,7 @@ describe('Live: baade lyd og billede stopper uden native fejl', () => {
     await mountLive(); await shortEnd(48, true); await advance(1500);
     await shortEnd(67, true);
     expect(f.loads.map(load => load.source)).toEqual([
-      'https://example.invalid/live.ts', 'https://example.invalid/live.ts', 'https://example.invalid/live.m3u8',
+      'https://example.invalid/live.ts', 'https://example.invalid/live.ts#norstream-resume', 'https://example.invalid/live.m3u8',
     ]);
     expect(f.requests).toHaveLength(0);
   });
@@ -621,7 +622,7 @@ describe('Live: baade lyd og billede stopper uden native fejl', () => {
     expect(f.loads).toHaveLength(1);
     await advance(1);
     expect(f.loads).toHaveLength(2);
-    expect(f.loads[1]!.source).toEqual(f.loads[0]!.source);
+    expect(f.loads[1]!.source).toEqual(`${f.loads[0]!.source}#norstream-resume`);
     expect(f.back).not.toHaveBeenCalled();
   });
 
@@ -800,5 +801,5 @@ it('28/10-loggen: reel filslut ved 1039.194 s fortsaetter udsendelsen uden at ve
   expect(f.requests[1]).toEqual({from:new Date('2026-10-28T18:17:00Z'),minutes:28});
   expect(f.loads[1]?.seek).toBeCloseTo(19.194,3);
   expect(f.back).not.toHaveBeenCalled();
-  expect(f.loads.map(load=>load.source)).not.toContain('https://example.invalid/live.ts');
+  expect(f.loads.map(load=>String(load.source).split('#')[0])).not.toContain('https://example.invalid/live.ts');
 });

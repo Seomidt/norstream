@@ -26,6 +26,10 @@ export interface VideoFrameSample {
   netLastDurationMs?: number | null;
   netLastHttpStatus?: number | null;
   netLastLengthKnown?: boolean | null;
+  /** v439: live-TS har kun leveret allerede vist indhold siden kildeskiftet. */
+  liveSeenWaiting?: boolean | null;
+  /** v439: allerede vist indhold sprunget over paa denne forbindelse. */
+  liveSeenSkippedSeconds?: number | null;
 }
 
 /**

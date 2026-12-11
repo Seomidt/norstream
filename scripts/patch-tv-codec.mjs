@@ -18,6 +18,10 @@ const replacements = {
       [
         "  @Field var bufferedPosition: Double = .0\n) : VideoEventPayload",
         "  @Field var bufferedPosition: Double = .0,\n  @Field var videoQueuedFrames: Int? = null,\n  @Field var videoRenderedFrames: Int? = null,\n  @Field var videoDroppedFrames: Int? = null,\n  @Field var nativeBufferedPosition: Double? = null,\n  @Field var netLoads: Int? = null,\n  @Field var netErrors: Int? = null,\n  @Field var netLastKilobytes: Double? = null,\n  @Field var netLastDurationMs: Int? = null,\n  @Field var netLastHttpStatus: Int? = null,\n  @Field var netLastLengthKnown: Boolean? = null\n) : VideoEventPayload"
+      ],
+      [
+        "  @Field var netLastLengthKnown: Boolean? = null\n) : VideoEventPayload",
+        "  @Field var netLastLengthKnown: Boolean? = null,\n  @Field var liveSeenWaiting: Boolean? = null,\n  @Field var liveSeenSkippedSeconds: Double? = null\n) : VideoEventPayload"
       ]
     ]
   },
@@ -43,6 +47,10 @@ const replacements = {
       [
         "  private var renderersFactory = DefaultRenderersFactory(context)",
         "  private var renderersFactory = (if (playerBuilderOptions?.norstreamUniformAudio == true)\n    NorstreamRenderersFactory(context) else DefaultRenderersFactory(context))"
+      ],
+      [
+        "      updatePayload.netLastLengthKnown = norstreamNet.lastLengthKnown\n      sendEvent(PlayerEvent.TimeUpdated(updatePayload))",
+        "      updatePayload.netLastLengthKnown = norstreamNet.lastLengthKnown\n      // Norstream v439: live-TS kasserer allerede set indhold efter et udfald (NorstreamLiveSeen).\n      updatePayload.liveSeenWaiting = expo.modules.video.NorstreamLiveSeen.waiting()\n      updatePayload.liveSeenSkippedSeconds = expo.modules.video.NorstreamLiveSeen.skippedSeconds()\n      sendEvent(PlayerEvent.TimeUpdated(updatePayload))"
       ]
     ]
   }
