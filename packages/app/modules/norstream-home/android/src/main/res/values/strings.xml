@@ -1,0 +1,4 @@
+<resources>
+  <string name="norstream_home_service_label">NorStream Home – Hjem-knap</string>
+  <string name="norstream_home_service_description">Åbner NorStream Home, når Googles startskærm vises. Bruges kun, hvis Hjem-knappen ignorerer dit standardvalg. Læser ikke skærmtekst eller indhold fra andre apps. Kan slås fra i NorStream Home eller her.</string>
+</resources>

@@ -1,0 +1,10 @@
+{
+  "platforms": [
+    "android"
+  ],
+  "android": {
+    "modules": [
+      "dk.seomidt.norstream.home.NorStreamHomeModule"
+    ]
+  }
+}
